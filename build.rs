@@ -1,0 +1,55 @@
+//! Compiles the author's code with the few changes that PengVIn needs. Each has to fit exactly once, so a newer version that differs is noticed here.
+
+use std::path::PathBuf;
+use std::{env, fs};
+
+const CHANGES: &[(&str, &str)] = &[
+    // PengVIn keeps the log.
+    ("    if (!g_log) return;\n    SYSTEMTIME t; GetLocalTime(&t);\n    fprintf(g_log, \"[%02d:%02d:%02d] \", t.wHour, t.wMinute, t.wSecond);\n    va_list a; va_start(a, f); vfprintf(g_log, f, a); va_end(a);\n    fputc('\\n', g_log); fflush(g_log);\n",
+     "    char line[1024]; va_list a; va_start(a, f); vsnprintf(line, sizeof line, f, a); va_end(a); hi_log(line);\n"),
+    ("        g_log = _wfsopen((g_dir + L\"\\\\HomeInvasions.log\").c_str(), L\"w\", _SH_DENYNO);\n", ""),
+    // A cast that only one compiler knows, and a file by its wide name.
+    ("(long long(a.nFileSizeHigh) << 32)", "(static_cast<long long>(a.nFileSizeHigh) << 32)"),
+    ("std::ifstream in(file.c_str(), std::ios::binary);", "std::ifstream in(hi_path(file.c_str()), std::ios::binary);"),
+    // The settings are in PengVIn's menu: a change is taken while the game runs.
+    ("if (g_set.debug) { static uint64_t next = 0; if (t > next)", "{ static uint64_t next = 0; if (t > next)"),
+];
+
+fn main() {
+    let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    for folder in ["port", "upstream"] {
+        println!("cargo::rerun-if-changed={folder}");
+    }
+    let mut text = fs::read_to_string(root.join("upstream/homeinvasions.cpp")).unwrap().replace("\r\n", "\n");
+    for (from, to) in CHANGES {
+        assert_eq!(text.matches(from).count(), 1, "the author's code is another now: {from}");
+        text = text.replacen(from, to, 1);
+    }
+    fs::write(out.join("homeinvasions.cpp"), text).unwrap();
+    cc::Build::new()
+        .cpp(true)
+        .std("c++20")
+        .opt_level(2)
+        .cargo_metadata(false)
+        .include(root.join("port"))
+        .include(root.join("upstream"))
+        .flag("-fvisibility=hidden")
+        .flag("-fno-gnu-unique")
+        .flag("-fno-strict-aliasing")
+        .flag("-maccumulate-outgoing-args")
+        .flag("-Wno-unused-parameter")
+        .flag("-Wno-missing-field-initializers")
+        .flag("-Wno-misleading-indentation")
+        .flag("-Wno-class-memaccess")
+        .flag("-Wno-dangling-else")
+        .flag("-Werror=return-type")
+        .flag(format!("-ffile-prefix-map={}=.", root.display()))
+        .flag(format!("-ffile-prefix-map={}=.", out.display()))
+        .file(out.join("homeinvasions.cpp"))
+        .file(root.join("port/platform.cpp"))
+        .compile("home_invasions_cpp");
+    for argument in ["-Wl,--whole-archive".to_owned(), out.join("libhome_invasions_cpp.a").display().to_string(), "-Wl,--no-whole-archive".into(), "-Wl,-Bstatic".into(), "-lstdc++".into(), "-Wl,-Bdynamic".into(), "-Wl,-z,defs".into()] {
+        println!("cargo::rustc-cdylib-link-arg={argument}");
+    }
+}

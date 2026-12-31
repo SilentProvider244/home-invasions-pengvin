@@ -1,0 +1,22 @@
+# Home Invasions on PengVIn: the author's code in upstream/, unchanged on disk, and what Windows and ViceHook give it in port/ and src/.
+[package]
+name = "home-invasions"
+version = "0.6.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[lib]
+name = "home_invasions"
+crate-type = ["cdylib"]
+
+[dependencies]
+pengvin-mod = { path = "sdk/pengvin-mod" }
+
+[build-dependencies]
+cc = "1"
+
+[profile.release]
+strip = true

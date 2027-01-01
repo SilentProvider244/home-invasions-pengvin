@@ -137,8 +137,52 @@ local function look_for_face(dt: number)
         vise.log(LOG .. "no face for Marlow: " .. tostring(key))
     end
 end
+-- { n, amount }: the wage goes to the bank account, if the wallet has no room for it. Each is paid once. The game books it itself, and only if it
+-- takes all of it. It is told as paid when the account has it.
+local wage: any = nil
+local last_wage = 0
+pcall(vise.events.on, "home_invasions:pay", function(d: any)
+    if type(d) == "table" and type(d.n) == "number" and type(d.amount) == "number" and d.amount >= 1 and d.n ~= last_wage and wage == nil then
+        last_wage = d.n
+        wage = { n = d.n, amount = math.floor(d.amount), age = 0.0 }
+    end
+end)
+local function asks(name: string, signature: string, ...: any): number?
+    local fine, value = pcall(vise.native.call, name, signature, ...)
+    return if fine and type(value) == "number" then value else nil
+end
+local function pay(dt: number)
+    local w = wage
+    if w == nil then
+        return
+    end
+    w.age += dt
+    local now = asks("VISE::_GET_BANK_BALANCE", "u32->i64", 0)
+    if w.before == nil then
+        local room = asks("VISE::_BANK_ROOM", "->i64")
+        if now == nil or now < 0 or room == nil or room < w.amount or w.age > 3 then
+            wage = nil
+            tell("refused", w.n)
+            return
+        end
+        w.before, w.age = now, 0.0
+        w.booked = asks("VISE::_BANK_CREDIT", "i64->i64", w.amount)
+        now = asks("VISE::_GET_BANK_BALANCE", "u32->i64", 0)
+    end
+    if now ~= nil and now >= w.before + w.amount then
+        wage = nil
+        vise.log(LOG .. string.format("$%d paid in, the account went from $%d to $%d", w.amount, w.before, now))
+        tell("paid", w.n)
+    elseif w.age > 5 then
+        wage = nil
+        local none = (w.booked == nil or w.booked <= 0) and now == w.before
+        vise.log(LOG .. string.format("$%d: the game answered %s, the account has $%s, before $%d", w.amount, tostring(w.booked), tostring(now), w.before))
+        tell(if none then "refused" else "paid", w.n) -- never a second time
+    end
+end
 vise.on_tick(function(dt: number)
     look_for_face(dt)
+    pay(dt)
     local d = asked
     if d == nil then
         return

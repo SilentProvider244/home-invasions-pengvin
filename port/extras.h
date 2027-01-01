@@ -161,8 +161,8 @@ void carried() {
     if (g_pay.empty()) return;                    // the game made none: it is tried again at the next look
     write(errand::Letter::Done, about(both("You hand over ", "Du übergibst "), both(". Your money lies by the door.", ". Dein Geld liegt an der Tür.")), 0); endErrand(errand::kNext);
     if (!hi_letter(nullptr, 0, true)) return;     // on the phone it is easily missed that the money is on the ground
-    char text[160]; int sum = 0; for (const Pay& o : g_pay) sum += rules::kItem[o.item].worth;
-    std::snprintf(text, sizeof text, both("Your money lies on the ground in front of you: %zu bundles, $%d.", "Dein Geld liegt vor dir auf dem Boden: %zu Bündel, %d $."), g_pay.size(), sum); say(text);
+    char text[160]; int lies = 0; for (const Pay& o : g_pay) lies += rules::kItem[o.item].worth;
+    std::snprintf(text, sizeof text, both("Your money lies on the ground in front of you: %zu bundles, $%d.", "Dein Geld liegt vor dir auf dem Boden: %zu Bündel, %d $."), g_pay.size(), lies); say(text);
 }
 void errands() {                                  // every look of the mod
     if (!g_errandRead) {

@@ -34,8 +34,8 @@ enum class Letter { New, Taken, Done, Banked, Late, Lost };
 inline std::string letter(Letter which, int thing, bool german, int dollars = 0) {
     const Thing& t = kThings[thing]; const std::string it = t.it, him = t.him;
     switch (which) {
-    case Letter::New: return german ? "Jemand will " + std::string(t.german) + ". " + it + " liegt in einem Haus in deiner Nähe, auf der großen Karte heißt es \"Einbruch-Auftrag\". Hol " + him + " und bring " + him + " mir."
-                                    : "Somebody wants " + std::string(t.english) + ". It is in a home near you, marked \"Break-in job\" on the big map. Get it and bring it to me.";
+    case Letter::New: return german ? "Jemand will " + std::string(t.german) + ". " + it + " liegt in einem Haus in deiner Nähe, auf der Karte \"Einbruch-Auftrag\". Die Tür ist zu, da musst du einbrechen. Hol " + him + " und bring " + him + " mir."
+                                    : "Somebody wants " + std::string(t.english) + ". It is in a home near you, \"Break-in job\" on the map. The door is locked, so you have to break in. Get it and bring it to me.";
     case Letter::Taken: return german ? "Gut. Folge der pinken Linie und bring " + him + " zu der Tür an ihrem Ende. Steig dort aus, und keine Polizei. Dann liegt dein Geld dort vor der Tür am Boden, heb es auf." : "Good. Follow the pink line and bring it to the door at its end. Get out there, and no police. Then your money lies on the ground at that door, pick it up.";
     case Letter::Done: return german ? "Hab " + him + ". Dein Geld liegt an der Tür. Ich melde mich wieder." : "Got it. Your money lies by the door. I'll be in touch.";
     case Letter::Banked: return german ? "Hab " + him + ". Dein Geldbeutel ist voll, deshalb habe ich dir " + std::to_string(dollars) + " $ aufs Konto geschickt. Ich melde mich wieder." : "Got it. Your wallet is full, so I sent $" + std::to_string(dollars) + " to your account. I'll be in touch.";

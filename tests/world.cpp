@@ -30,7 +30,7 @@ static const Door* doorOf(const char* name) { const std::string made = std::stri
 static int api() { return 2; } static int count() { return int(sizeof kHomes / sizeof *kHomes); }
 static int name(int i, char* out, int size) { return snprintf(out, size_t(size), "%s", kHomes[i].name); }
 static int placeOf(int i, float* out) { const Door* d = doorOf(kHomes[i].name); if (!d) return 0; out[0] = d->x + 2; out[1] = d->y; out[2] = d->z; return 1; }
-static int playerIn() { return inside; } static int people(int, ViPed*, int) { return 0; } static int zero(int) { return 0; }
+static int playerIn() { return inside; } static int people(int, ViPed*, int) { return 0; } static int zero(int) { return 0; } static int wasLocked = -1; static int lockIt(int i) { wasLocked = i; return 1; }
 
 extern "C" {
 bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
@@ -70,7 +70,7 @@ int hi_play(const char*, const Vector3*, float, float) { return 0; } bool hi_sto
 bool hi_key(int) { return false; } bool hi_focused() { return true; }
 int hi_setting(const char* n, int first) { const std::string s = n; return s == "jobs" || s == "glint" ? 1 : s == "safes" || s == "alarms" || (s == "dogs" && getenv("FILES")) ? 0 : first; }
 void* hi_interiors(const char* n) {
-    static const std::map<std::string, void*> all = {{"ViInteriorsApi", (void*)api}, {"ViInteriorCount", (void*)count}, {"ViInteriorName", (void*)name}, {"ViInteriorPlace", (void*)placeOf}, {"ViPlayerInterior", (void*)playerIn}, {"ViInteriorPeople", (void*)people}, {"ViInteriorLocked", (void*)zero}};
+    static const std::map<std::string, void*> all = {{"ViInteriorsApi", (void*)api}, {"ViInteriorCount", (void*)count}, {"ViInteriorName", (void*)name}, {"ViInteriorPlace", (void*)placeOf}, {"ViPlayerInterior", (void*)playerIn}, {"ViInteriorPeople", (void*)people}, {"ViInteriorLocked", (void*)zero}, {"ViInteriorLock", (void*)lockIt}};
     const auto i = all.find(n); return i == all.end() ? nullptr : i->second; }
 const char* hi_folder(int which) { return !which ? folder.c_str() : getenv("FILES") ? getenv("FILES") : "/nowhere"; }
 bool hi_german() { return german; }
@@ -139,7 +139,7 @@ static bool play() {                                // true: all is done
         if (step == 1) CHECK(getenv("TEST_JOB") ? t < 40000 : t > 3.5 * 60000 && t < 6 * 60000);
         CHECK(marks.size() == 1 && !marks.begin()->second.isFar && (phone ? said.empty() && wrote(german ? "Jemand will " : "Somebody wants ", 2) : heard(german ? "Ein Auftrag: Jemand will" : "A job: somebody wants")));
         for (const std::string& l : lines) { char m[64], a[64], b[64]; if (sscanf(l.c_str(), "job: %63s from %63s to %63s", m, a, b) == 3) home = a, target = b; }
-        CHECK(!home.empty() && home != target); { const Vector3 a = marks.begin()->second.at; CHECK(std::hypot(a.x - px, a.y - py) > 250); stand(a.x - 1.5f, a.y, a.z); } next(step == 1 ? 2 : 8); return false;
+        CHECK(!home.empty() && home != target && wasLocked >= 0 && home == kHomes[wasLocked].name && logged("it is locked now")); { const Vector3 a = marks.begin()->second.at; CHECK(std::hypot(a.x - px, a.y - py) > 250); stand(a.x - 1.5f, a.y, a.z); } next(step == 1 ? 2 : 8); return false;
     case 2: case 8:                                 // outside, then in
         if (t < 2000) return false;
         for (int i = 0; i < count(); ++i) if (home == kHomes[i].name) inside = i;

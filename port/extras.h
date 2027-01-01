@@ -57,6 +57,7 @@ void remindErrand() {                             // a save was loaded, or the g
 void remind() {
     if (!g_remindAt || now() < g_remindAt) return;
     g_remindAt = 0; if (g_errand.is == errand::Stage::None) return;
+    lockWanted();
     const bool carried = g_errand.is == errand::Stage::Carried, phone = hi_letter(nullptr, 0, true);
     if (!g_written) write(carried ? errand::Letter::Taken : errand::Letter::New, "", carried ? 1 : 2, true);
     g_written = true; say(phone ? both("Open job: see your phone, Marlow.", "Offener Auftrag: siehe Handy, Marlow.") : both("Open job: see your map.", "Offener Auftrag: siehe Karte."));
@@ -66,11 +67,23 @@ void loseErrand() {                               // the player died with it
     logf("job: lost"); write(errand::Letter::Lost, both("You lost what you were carrying. The job is off.", "Du hast verloren, was du dabeihattest. Der Auftrag ist geplatzt."), 0); endErrand(errand::kAgain);
 }
 struct Test { bool on = false; std::string home, to; uint64_t shownAt = 0; } g_test;   // a run that tries the mod out: test.txt names the two homes, and the job comes at once
+// A job is a break-in: its home is locked, also one that is open otherwise. These VI Interiors never locks, as the game does not let anybody break their doors.
+bool canBreak(const Known& k) {
+    static const char* never[] = {"int_home_ky_32_build_04", "int_home_ss_27_house_03a", "int_home_ss_27_house_03b", "int_home_tw3_06_trailer_056", "int_home_tw3_08_trailer_42", "int_home_tw4_31_04b", "int_home_tw7_08_fishhouse", "int_home_tw7_24_02"};
+    for (const char* n : never) if (!strcmp(n, k.home->name)) return false;
+    return true;
+}
+void lockWanted() {                               // when the job comes, and again when a save was loaded or the game started; never while the player is at the door, who may have broken it just now
+    if (g_errand.is != errand::Stage::Wanted || !g_vi.Lock || !g_vi.Locked) return;
+    const Known* k = homeNamed(g_errand.home); if (!k || !canBreak(*k) || g_vi.Locked(k->vi) == 1) return;
+    const Vector3 at = doorOf(*k), p = where(me()); if (std::hypot(at.x - p.x, at.y - p.y) < 80.f) return;
+    logf("job: %s was open, %s", k->home->name, g_vi.Lock(k->vi) ? "it is locked now" : "and cannot be locked");
+}
 void findErrand() {
     const Vector3 p = where(me()); rules::Dice d{GetTickCount64() * 0x9E3779B97F4A7C15ull ^ g_book.seed};
     // Nobody knows yet whether a road leads to the villas on that island: there is loot, but no job.
     auto island = [](const Known& k) { return !strncmp(k.home->name, "int_home_fi_", 12); };
-    auto good = [&](const Known& k) { return !k.doors.empty() && !island(k) && k.home->kind != Kind::Squat && !k.facts.pickOnly && !g_book.empty(k.home->name); };
+    auto good = [&](const Known& k) { return !k.doors.empty() && !island(k) && canBreak(k) && k.home->kind != Kind::Squat && !k.facts.pickOnly && !g_book.empty(k.home->name); };
     std::vector<const Known*> homes, doors;
     if (g_test.on) {
         const Known *home = homeNamed(g_test.home), *to = homeNamed(g_test.to); g_test.on = false;
@@ -85,7 +98,7 @@ void findErrand() {
     lead(false); unmark(); dropWanted();
     g_errand.is = errand::Stage::Wanted; g_errand.thing = d.between(0, errand::kCount - 1); g_errand.home = home->home->name; g_errand.to = doors[size_t(d.between(0, int(doors.size()) - 1))]->home->name; g_errand.since = g_book.minutes;
     keepErrand(); logf("job: %s from %s to %s", errand::kThings[g_errand.thing].model, g_errand.home.c_str(), g_errand.to.c_str());
-    g_written = true; write(errand::Letter::New, about(both("A job: somebody wants ", "Ein Auftrag: Jemand will "), both(" out of a home near you. It is marked on your map.", " aus einem Haus in deiner Nähe. Es ist auf der Karte markiert.")), 2);
+    lockWanted(); g_written = true; write(errand::Letter::New, about(both("A job: somebody wants ", "Ein Auftrag: Jemand will "), both(" out of a home near you. It is marked on your map.", " aus einem Haus in deiner Nähe. Es ist auf der Karte markiert.")), 2);
 }
 void putWanted(Visit& v) {                        // somewhere in the home, besides what lies there anyway
     if (now() < g_wantedTryAt) return;

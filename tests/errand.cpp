@@ -26,7 +26,7 @@ int main() {
     for (int l = 0; l < 6; ++l) for (int t = 0; t < kCount; ++t) for (bool german : {false, true}) {
         const std::string s = letter(Letter(l), t, german); CHECK(!s.empty() && s.size() <= 240 && s.find("  ") == std::string::npos);
     }
-    CHECK(letter(Letter::New, 0, true) == "Jemand will einen Laptop. Er liegt in einem Haus in deiner Nähe, auf der großen Karte heißt es \"Einbruch-Auftrag\". Hol ihn und bring ihn mir.");
+    CHECK(letter(Letter::New, 0, true) == "Jemand will einen Laptop. Er liegt in einem Haus in deiner Nähe, auf der Karte \"Einbruch-Auftrag\". Die Tür ist zu, da musst du einbrechen. Hol ihn und bring ihn mir.");
     CHECK(letter(Letter::Taken, 1, true).rfind("Gut. Folge der pinken Linie und bring sie zu der Tür", 0) == 0 && letter(Letter::Done, 4, true).rfind("Hab es. ", 0) == 0);
     CHECK(!fitsHome(100) && fitsHome(800) && !fitsHome(4000) && !fitsDoor(50) && fitsDoor(500));
 }

@@ -3,6 +3,7 @@
 mod marks;
 mod notice;
 mod phone;
+mod purse;
 mod route;
 mod sound;
 mod tasks;
@@ -350,6 +351,23 @@ extern "C" fn hi_folder(which: i32) -> *const c_char {
 unsafe extern "C" fn hi_mark(at: *const Vector3, name: *const c_char, led: bool) -> u32 {
     // SAFETY: a place and a text, on the script thread.
     unsafe { marks::add(place(at), CStr::from_ptr(name), led) }
+}
+
+/// How much cash still fits into the wallet; -1 if the game cannot be asked.
+#[unsafe(no_mangle)]
+extern "C" fn hi_room() -> i64 {
+    // SAFETY: the author's script calls it, on the script thread.
+    unsafe { purse::room() }.unwrap_or(-1)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_bank(number: i32, amount: i32) -> bool {
+    phone::pay(number, amount)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_banked(number: i32) -> i32 {
+    phone::paid(number)
 }
 
 #[unsafe(no_mangle)]

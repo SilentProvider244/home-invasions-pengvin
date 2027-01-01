@@ -1,11 +1,12 @@
 local say = print print = function() error("print is not available in VISE Luau") end
 local H, sent, heard, tick, street, label = {}, {}, {}, nil, 77, "Ocean Drive"
 local C = { native_id = 5 } function C:send_text(t, o) assert(type(t) == "string" and #t <= 240) table.insert(sent, { t = t, o = o }) end function C:mark_read() sent.read = true end function C:hangup() end
-local spec
+local spec B = { room = 5000, has = 100, booked = 0 }
 package_phone = { contact = function(s) spec = s return C end }
 vise = { log = function() end, on_tick = function(f) tick = f end, events = { on = function(n, f) H[n] = f end, emit = function(n, p) table.insert(heard, n .. ":" .. tostring(p.id) .. ":" .. tostring(p.n)) end },
     native = { call = function(n, sig, ...) local a = { ... }
         if n == "PATH::GET_STREET_NAME_AT_COORD" then if street == nil then error("no") end assert(sig == "v3,buf,buf->" and a[1] == 1 and a[3] == 3) buffer.writeu32(a[4], 0, street) return nil end
+        if n == "VISE::_BANK_ROOM" then return B.room elseif n == "VISE::_GET_BANK_BALANCE" then assert(a[1] == 0) return B.has elseif n == "VISE::_BANK_CREDIT" then B.booked += 1 if B.late then B.due = a[1] elseif B.none then return 0 else B.has += a[1] end return a[1] end
         assert(n == "VISE::_GET_TEXT_LABEL" and a[1] == 77 and a[3] == 128) buffer.writestring(a[2], 0, label) return #label end } }
 local asks_, ready = 0, false vise.gameui = { picture_load = function(p, k) asks_ += 1 assert(p == "home_invasions/marlow.png" and k == "home_invasions_marlow") if ready then return "0xAB12" end return nil, "not yet" end }
 require("home_invasions_phone")
@@ -29,4 +30,11 @@ d.items = { { n = 1, text = "a", replies = 2, old = true }, { n = 2, text = "b",
 -- Das Gesicht: erst nicht bereit, dann da; der Kontakt bleibt derselbe und behaelt alles.
 for _ = 1, 40 do tick(0.1) end assert(asks_ >= 2 and asks_ < 6 and spec.avatar == nil) local was = asks_ ready = true for _ = 1, 40 do tick(0.1) end
 assert(asks_ == was + 1 and spec.avatar == "0xAB12" and spec.on_reply and spec.on_call and spec.id == "home_invasions_marlow") for _ = 1, 80 do tick(0.1) end assert(asks_ == was + 1)
+-- Lohn aufs Konto: genau einmal, erst gemeldet, wenn er da ist.
+local P = H["home_invasions:pay"] local function pays(x) heard = {} P(x) P(x) for _ = 1, 70 do tick(0.1) if B.due and _ == 9 then B.has += B.due B.due = nil end end assert(#heard == 1) return heard[1] end
+assert(pays({ n = 11, amount = 836 }) == "home_invasions:answer:paid:11" and B.has == 936 and B.booked == 1) P({ n = 11, amount = 836 }) tick(0.1) assert(B.booked == 1)
+B.late = true assert(pays({ n = 12, amount = 500 }) == "home_invasions:answer:paid:12" and B.has == 1436 and B.booked == 2) B.late = nil
+B.room = 499 assert(pays({ n = 13, amount = 500 }) == "home_invasions:answer:refused:13" and B.booked == 2) B.room = -1 assert(pays({ n = 14, amount = 5 }) == "home_invasions:answer:refused:14" and B.booked == 2)
+B.room = 5000 B.none = true assert(pays({ n = 15, amount = 500 }) == "home_invasions:answer:refused:15" and B.has == 1436)
+P(nil) P({ n = 16 }) P({ n = 16, amount = 0 }) tick(0.1) assert(B.booked == 3)
 spec.on_call(C) assert(sent[n + 2].t == "nc") f(nil) f({ items = 3 }) say("Handy-Skript: ok")

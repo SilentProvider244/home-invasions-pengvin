@@ -22,7 +22,8 @@ int main() {
     CHECK(way(true, 1560, true).near_.find("Die Tür ist etwa 1,6 km weg, Nähe {street}. Folge") != std::string::npos && way(false, 996, false).text.find("about 1.0 km away") != std::string::npos);
     CHECK(way(false, 12, true).screen == "Weg markiert, keine 50 m. Folge der pinken Linie auf dem Radar bis zum Schlüssel." && way(false, 12, false).text.find("is less than 50 m away") != std::string::npos);
     const Spot odd = before(1, 1, 1, 1, 0, 1); CHECK(std::isfinite(odd.x) && std::isfinite(odd.y));
-    for (int l = 0; l < 5; ++l) for (int t = 0; t < kCount; ++t) for (bool german : {false, true}) {
+    CHECK(letter(Letter::Banked, 0, true, 836) == "Hab ihn. Dein Geldbeutel ist voll, deshalb habe ich dir 836 $ aufs Konto geschickt. Ich melde mich wieder.");
+    for (int l = 0; l < 6; ++l) for (int t = 0; t < kCount; ++t) for (bool german : {false, true}) {
         const std::string s = letter(Letter(l), t, german); CHECK(!s.empty() && s.size() <= 240 && s.find("  ") == std::string::npos);
     }
     CHECK(letter(Letter::New, 0, true) == "Jemand will einen Laptop. Er liegt in einem Haus in deiner Nähe, auf der großen Karte heißt es \"Einbruch-Auftrag\". Hol ihn und bring ihn mir.");

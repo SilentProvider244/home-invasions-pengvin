@@ -23,6 +23,9 @@ const AGAIN: Duration = Duration::from_secs(15);
 
 /// The player asked for the way: 1 with the button in the menu, 2 on the phone.
 pub static WAY: AtomicI32 = AtomicI32::new(0);
+/// The last payments that the script has made, and has not made.
+static PAID: AtomicI32 = AtomicI32::new(0);
+static REFUSED: AtomicI32 = AtomicI32::new(0);
 /// The script has answered: there is a phone for it.
 static HERE: AtomicBool = AtomicBool::new(false);
 /// The last letter that the script has put into the phone.
@@ -83,6 +86,19 @@ pub fn tell_way(text: &str, near: Option<(&str, [f32; 3])>) {
     }
 }
 
+/// Has the script pay into the player's bank account, once. False if there is no script for it.
+pub fn pay(number: i32, amount: i32) -> bool {
+    let Some(host) = host().filter(|_| HERE.load(Ordering::Relaxed)) else { return false };
+    let text = format!(r#"{{"name":"home_invasions:pay","payload":{{"n":{number},"amount":{amount}}}}}"#);
+    host.events().emit("vise:emit_event", &text, EVENT_EXCLUDE_SELF);
+    true
+}
+
+/// What came of it: 0 is not known yet, 1 paid, 2 not paid.
+pub fn paid(number: i32) -> i32 {
+    if PAID.load(Ordering::Relaxed) == number { 1 } else if REFUSED.load(Ordering::Relaxed) == number { 2 } else { 0 }
+}
+
 fn way_event(text: &str, near: Option<(&str, [f32; 3])>) -> String {
     let mut out = format!("{{\"name\":\"home_invasions:way\",\"payload\":{{\"text\":{}", quoted(text));
     if let Some((near, [x, y, z])) = near {
@@ -125,6 +141,11 @@ fn event(all: &[Letter], known: u32, german: bool) -> String {
     out
 }
 
+fn number(payload: &str) -> u32 {
+    let digits = payload.split("\"n\":").nth(1).unwrap_or_default().trim_start();
+    digits[..digits.bytes().take_while(u8::is_ascii_digit).count()].parse().unwrap_or(0)
+}
+
 /// What the script says: `{"id":"way"}`, `{"id":"other"}`, or `{"id":"here","n":3}` with the last letter that it has.
 fn answered(payload: &str) {
     let says = |word: &str| payload.contains(&format!("\"{word}\""));
@@ -132,10 +153,12 @@ fn answered(payload: &str) {
         WAY.store(2, Ordering::Relaxed);
     } else if says("other") {
         ASKED.store(true, Ordering::Relaxed);
+    } else if says("paid") {
+        PAID.store(number(payload) as i32, Ordering::Relaxed);
+    } else if says("refused") {
+        REFUSED.store(number(payload) as i32, Ordering::Relaxed);
     } else if says("here") {
-        let digits = payload.split("\"n\":").nth(1).unwrap_or_default().trim_start();
-        let digits = &digits[..digits.bytes().take_while(u8::is_ascii_digit).count()];
-        KNOWN.fetch_max(digits.parse().unwrap_or(0), Ordering::Relaxed);
+        KNOWN.fetch_max(number(payload), Ordering::Relaxed);
         if !HERE.swap(true, Ordering::Relaxed)
             && let Some(host) = host()
         {
@@ -277,6 +300,9 @@ mod tests {
         assert_eq!(WAY.load(Ordering::Relaxed), 0);
         answered(r#"{"id":"way"}"#);
         assert!(WAY.load(Ordering::Relaxed) == 2 && !ASKED.load(Ordering::Relaxed));
+        answered(r#"{"n":41.0,"id":"paid"}"#);
+        answered(r#"{"id":"refused","n":42}"#);
+        assert_eq!([41, 42, 43].map(paid), [1, 2, 0]);
         answered(r#"{"id":"other"}"#);
         assert!(ASKED.swap(false, Ordering::Relaxed));
     }

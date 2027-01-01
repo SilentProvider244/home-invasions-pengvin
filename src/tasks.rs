@@ -53,7 +53,7 @@ pub fn next_frame() -> bool {
     host().is_some_and(|host| host.fibers().wait(0.0))
 }
 
-fn read(address: usize, out: &mut [u8]) -> bool {
+pub fn read(address: usize, out: &mut [u8]) -> bool {
     host().is_some_and(|host| host.memory().read(address, out))
 }
 

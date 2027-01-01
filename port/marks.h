@@ -7,6 +7,9 @@
 extern "C" {
 uint32_t hi_mark(const Vector3* at, const char* name, bool led);      // 0: the game made none. led: the radar has it at its edge too
 bool hi_line(const Vector3* at);                                      // a line to there on the map, instead of the one before; null: none. Whether the game had room for it
+int64_t hi_room();                                                    // how much cash still fits into the wallet; -1: not known
+bool hi_bank(int number, int amount);                                 // has it paid into the bank account, once; false: nobody is there for it
+int hi_banked(int number);                                            // what came of it: 0 not known yet, 1 paid, 2 not paid
 bool hi_lined();                                                      // whether the line is there
 bool hi_marked(uint32_t mark);
 void hi_unmark(uint32_t mark);

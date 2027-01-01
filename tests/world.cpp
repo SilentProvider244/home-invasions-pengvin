@@ -76,6 +76,8 @@ const char* hi_folder(int which) { return which ? "/nowhere" : folder.c_str(); }
 bool hi_german() { return german; }
 void hi_log(const char* l) { lines.push_back(l); if (strstr(l, "glint: light on")) glinted = true; if (getenv("SHOW")) std::printf("  %s\n", l); }
 bool hi_line(const Vector3* at) { if (!at) return lined = false; line = *at; ++drawn; return lined = true; } bool hi_lined() { return lined; }
+static int64_t room_ = -1; static int bankSays = 0, asked_ = 0, askedFor = 0;
+int64_t hi_room() { return room_; } bool hi_bank(int n, int a) { if (!phone) return false; asked_ = n; askedFor = a; return true; } int hi_banked(int n) { return n == asked_ ? bankSays : 0; }
 static bool atEdge = false;
 uint32_t hi_mark(const Vector3* at, const char* n, bool led) { const std::string s = n; atEdge = led; marks[++lastMark] = {*at, n, s == "Job: hand it over" || s == "Auftrag: abgeben"}; if (!marks[lastMark].isFar) CHECK(s == (german ? "Einbruch-Auftrag" : "Break-in job")); return lastMark; }
 int hi_way() { const bool w = wants_way; wants_way = false; return w ? 2 : 0; }
@@ -102,6 +104,27 @@ static bool resume() {
     case 2: { if (t < 2500) return false; const Vector3 a = marks.begin()->second.at; CHECK(drawn == 1 && lined && atEdge && said.size() == 1 && heard("Way marked, about ") && told_way.find("It's marked. The home is about ") == 0 && std::hypot(line.x - a.x, line.y - a.y) < 30); lined = false; ms += 5000; px += 300; next(); return false; }
     case 3: if (t < 9000) return false; CHECK(logged("a save was loaded") && said.size() == 1 && heard(open) && letters.empty() && marks.size() == 1 && !lined && !atEdge); asks = true; next(); return false;
     case 4: if (t < 2500) return false; CHECK(marks.size() == 1 && (phone ? said.empty() && wrote("Somebody wants ", 2) && !letters[0].again : heard("A job: somebody wants"))); asked = 1; return asked;
+    }
+    return false;
+}
+// The thing is to be handed over, and the wallet is full. With BANK=1 the account takes it, with BANK=2 it does not.
+static bool full() {
+    const long long t = ms - stepAt; const int bank = atoi(getenv("BANK")); const Door* d = doorOf("int_home_ss_22_blue_pitched_house");
+    switch (step) {
+    case 0: room_ = 100; stand(d->x - 600, d->y, d->z); next(); return false;
+    case 1: if (t < 9000) return false; stand(d->x - 1.5f, d->y, d->z); next(); return false;
+    case 2:
+        if (t < 1500) return false;
+        CHECK(ents.empty() && !logged("job: done") && logged("the wallet has room for $100"));
+        if (phone) { CHECK(asked_ && askedFor > 400 && said.empty()); stand(d->x - 300, d->y, d->z); bankSays = bank; } else CHECK(said.size() == 1 && heard("Your wallet is full"));   // he may walk away meanwhile
+        next(); return false;
+    case 3:
+        if (t < 1500) return false;
+        if (phone && bank == 1) { char sum[64]; std::snprintf(sum, sizeof sum, "I sent $%d to your account", askedFor); CHECK(logged("job: done") && wrote(sum, 0) && marks.empty() && ents.empty() && heard("went to your bank account")); return true; }
+        CHECK(!logged("job: done") && ents.empty() && marks.size() == 1); if (phone) CHECK(said.size() == 1 && heard("Your wallet is full"));
+        stand(d->x - 300, d->y, d->z); room_ = 20000; next(); return false;
+    case 4: if (t < 1500) return false; stand(d->x - 1.5f, d->y, d->z); next(); return false;   // some of it paid in, and back again
+    case 5: if (t < 1500) return false; CHECK(logged("job: done") && ents.size() >= 3 && marks.empty()); return true;
     }
     return false;
 }
@@ -150,5 +173,5 @@ static bool play() {                                // true: all is done
     }
     return false;
 }
-extern "C" bool hi_wait(uint32_t wait) { ms += std::max<uint32_t>(wait, 16); hi_frame(); return !(getenv("RESUME") ? resume() : play()); }
-int main(int, char** v) { folder = v[1]; phone = getenv("PHONE"); CHECK(hi_start()); hi_script(); if (getenv("RESUME")) { CHECK(step == 4); std::printf("a job that was still open: ok\n"); return 0; } CHECK(step == 12); std::printf("a job from the call to the money, and one that was lost%s: ok\n", phone ? ", on the phone" : ""); for (const std::string& u : unknown) std::printf("not in this world: %s\n", u.c_str()); }
+extern "C" bool hi_wait(uint32_t wait) { ms += std::max<uint32_t>(wait, 16); hi_frame(); return !(getenv("BANK") ? full() : getenv("RESUME") ? resume() : play()); }
+int main(int, char** v) { folder = v[1]; phone = getenv("PHONE"); CHECK(hi_start()); hi_script(); if (getenv("BANK")) { std::printf("a full wallet, the account %s: ok\n", !phone ? "cannot be asked" : atoi(getenv("BANK")) == 1 ? "takes it" : "does not"); return 0; } if (getenv("RESUME")) { CHECK(step == 4); std::printf("a job that was still open: ok\n"); return 0; } CHECK(step == 12); std::printf("a job from the call to the money, and one that was lost%s: ok\n", phone ? ", on the phone" : ""); for (const std::string& u : unknown) std::printf("not in this world: %s\n", u.c_str()); }

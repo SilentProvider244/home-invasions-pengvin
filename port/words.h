@@ -47,5 +47,26 @@ inline std::string inGerman(const char* text) {
             const size_t from = strlen(b.english), end = strlen(a.english);
             if (all.size() >= from + end && !all.compare(all.size() - end, end, a.english)) return b.german + all.substr(from, all.size() - from - end) + a.german;
         }
-    return all;
+    // What one notices at a door is put together from several of these.
+    static const Pair parts[] = {
+        {"No sound from inside.", "Von drinnen ist nichts zu hören."},
+        {"It is quiet. Somebody is home, asleep by the sound of it.", "Es ist still. Jemand ist zu Hause und schläft offenbar."},
+        {"More than one voice inside.", "Drinnen sind mehrere Stimmen."},
+        {"Somebody is moving around inside.", "Drinnen bewegt sich jemand."},
+        {"It has a silent alarm: the box is inside, by the door.", "Es gibt stillen Alarm: Der Kasten hängt innen neben der Tür."},
+        {"It has an alarm: the box is inside, by the door.", "Es gibt eine Alarmanlage: Der Kasten hängt innen neben der Tür."},
+        {"A dog growls behind the door.", "Hinter der Tür knurrt ein Hund."},
+        {"There is a dog.", "Es gibt einen Hund."},
+        {"This door won't give: it takes a snap gun.", "Diese Tür gibt nicht nach: Du brauchst eine Dietrichpistole."},
+        {"You have been here not long ago.", "Du warst erst vor Kurzem hier."},
+    };
+    std::string out; size_t at = 0;
+    while (at < all.size()) {
+        const Pair* found = nullptr;
+        for (const Pair& p : parts) if (!all.compare(at, strlen(p.english), p.english)) { found = &p; break; }
+        if (!found) return all;                   // not one of those
+        out += (out.empty() ? "" : " ") + std::string(found->german); at += strlen(found->english);
+        while (at < all.size() && all[at] == ' ') ++at;
+    }
+    return out;
 }

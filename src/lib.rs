@@ -1,6 +1,7 @@
 //! Home Invasions on PengVIn: gives the author's code (`upstream/`, through `port/platform.cpp`) the game, the screen, the sound and the settings.
 
 mod marks;
+mod notice;
 mod sound;
 mod tasks;
 
@@ -232,7 +233,9 @@ unsafe extern "C" fn hi_log(line: *const c_char) {
 unsafe extern "C" fn hi_toast(message: *const c_char) {
     if let Some(host) = host() {
         // SAFETY: a text.
-        host.toast(&unsafe { text(message) }, NOTICE_MS);
+        for line in notice::lines(&unsafe { text(message) }) {
+            host.toast(&line, NOTICE_MS);
+        }
     }
 }
 

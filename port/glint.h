@@ -17,7 +17,7 @@ inline bool reaches(float across, float up) { return across < kNear && std::fabs
 // How strong the light is now: a faint glow, and a flash that comes round, for each thing at its own time.
 inline float power(uint64_t ms, unsigned n, float across, int how) {
     if (how <= 0) return 0;
-    const float glow = how == 1 ? 3.f : 8.f, flash = how == 1 ? 12.f : 30.f;
+    const float glow = how == 1 ? 33.f : 103.f, flash = how == 1 ? 12.f : 40.f;
     const uint64_t at = (ms + n * 730ull) % kEvery;
     const float f = at < kFlash ? std::sin(3.14159265f * float(at) / float(kFlash)) : 0.f;
     const float fades = across < kNear - 2.f ? 1.f : std::fmax(0.f, (kNear - across) / 2.f);   // does not jump on at the edge

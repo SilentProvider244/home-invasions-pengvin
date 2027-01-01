@@ -55,7 +55,7 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
     case HASH_GET_CLOCK_HOURS: r[0] = 12; return true;
     case HASH_GET_CLOCK_YEAR: r[0] = 2027; return true;
     case HASH_GET_CLOCK_DAY_OF_MONTH: r[0] = 1; return true;
-    case HASH_DRAW_LIGHT_WITH_RANGE: ++lights; CHECK(std::hypot(f(0, 0) - px, f(0, 1) - py) < 7.1f && c[2] <= 255 && c[3] <= 255 && c[4] <= 255 && f(5, 0) > .1f && f(5, 0) < 2 && f(6, 0) > 0 && f(6, 0) < 40); return true;
+    case HASH_DRAW_LIGHT_WITH_RANGE: ++lights; CHECK(std::hypot(f(0, 0) - px, f(0, 1) - py) < 7.1f && c[2] <= 255 && c[3] <= 255 && c[4] <= 255 && f(5, 0) > .1f && f(5, 0) < 2 && f(6, 0) > 0 && f(6, 0) < 150); return true;
     default: { char t[24]; snprintf(t, sizeof t, "%016llX", static_cast<unsigned long long>(id)); unknown.insert(t); } return true;
     }
 }

@@ -6,7 +6,7 @@
 local LOG = "[HomeInvasions] "
 local found, lib = pcall(require, "phone_comms")
 if not found or type(lib) ~= "table" then
-    print(LOG .. "this VISE has no contacts for the phone, the jobs are only shown on the screen")
+    vise.log(LOG .. "this VISE has no contacts for the phone, the jobs are only shown on the screen")
     return
 end
 local Phone: any = lib
@@ -43,7 +43,7 @@ local function contact(): any
             end,
         })
         if marlow ~= nil then
-            print(LOG .. "Marlow is in the phone, contact " .. tostring(marlow.native_id))
+            vise.log(LOG .. "Marlow is in the phone, contact " .. tostring(marlow.native_id))
         end
     end
     return marlow

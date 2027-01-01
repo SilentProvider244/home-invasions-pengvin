@@ -1,0 +1,121 @@
+// Plays a job from beginning to end with the whole script, in a world that has only what the script asks for.
+// tests/world.sh builds and runs it.
+#include <chrono>
+#include <map>
+#include <thread>
+namespace std::chrono { struct world_clock { using duration = nanoseconds; using rep = duration::rep; using period = duration::period; using time_point = chrono::time_point<world_clock>; static constexpr bool is_steady = true; static inline long long ms = 1000000; static time_point now() { return time_point(milliseconds(ms)); } }; }
+#define steady_clock world_clock
+#include "../port/platform.cpp"
+#undef steady_clock
+#include "../upstream/vi_interiors.h"
+#include "../upstream/places.h"
+#include "../upstream/homes.h"
+#include "../port/errand.h"
+#include "../port/marks.h"
+#include <set>
+extern "C" void hi_frame();
+#define CHECK(x) do { if (!(x)) { std::printf("world.cpp:%d: %s (step %d)\n", __LINE__, #x, step); std::exit(1); } } while (0)
+
+static int step = 0; static long long stepAt = 0;
+static float px, py, pz; static int inside = -1, wanted = 0; static bool dead = false, press = false, asks = false, german = false;
+struct Ent { float x, y, z; uint64_t model; }; static std::map<uint64_t, Ent> ents; static uint64_t last = 100;
+static std::string log_, button, folder; static std::vector<std::string> lines, said;
+struct Mark { Vector3 at; std::string name; bool isFar; }; static std::map<uint32_t, Mark> marks; static uint32_t lastMark = 0;
+static int lights = 0; static float from[4], to[4]; static std::set<std::string> unknown;
+static long long& ms = std::chrono::world_clock::ms;
+
+static const Door* doorOf(const char* n) { for (const Door& d : kDoors) if (!strcmp(d.name, n)) return &d; for (const Door& d : kDoors) if (std::string(d.name).rfind(n, 0) == 0) return &d; return nullptr; }
+static int api() { return 2; } static int count() { return int(sizeof kHomes / sizeof *kHomes); }
+static int name(int i, char* out, int size) { return snprintf(out, size_t(size), "%s", kHomes[i].name); }
+static int placeOf(int i, float* out) { const Door* d = doorOf(kHomes[i].name); if (!d) return 0; out[0] = d->x + 2; out[1] = d->y; out[2] = d->z; return 1; }
+static int playerIn() { return inside; } static int people(int, ViPed*, int) { return 0; } static int zero(int) { return 0; }
+
+extern "C" {
+bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
+    auto f = [&](int i, int half) { float v; memcpy(&v, reinterpret_cast<const char*>(c + i) + half * 4, 4); return v; };
+    switch (id) {
+    case HASH_PLAYER_PED_ID: r[0] = 1; r[1] = 1; return true;
+    case HASH_DOES_ENTITY_EXIST: r[0] = c[0] == 1 || ents.count(c[0]); return true;
+    case HASH_IS_ENTITY_DEAD: r[0] = c[0] == 1 && dead; return true;
+    case HASH_GET_ENTITY_COORDS: { float v[4] = {px, py, pz, 0}; if (c[0] != 1) { const Ent& e = ents[c[0]]; v[0] = e.x; v[1] = e.y; v[2] = e.z; } memcpy(r, v, 16); return true; }
+    case HASH_START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE: memcpy(from, c, 16); memcpy(to, c + 2, 16); r[0] = 1; return true;
+    case 0xAEF704E212175383ull: {
+        const bool down = from[2] - to[2] > .1f; float at[4] = {from[0], from[1], 0, 0}, up[4] = {0, 0, 1, 0}; const int yes = down;
+        at[2] = std::fabs(from[2] - to[2] - .8f) < .01f ? to[2] + .5f : pz - 1.f;       // furniture where the lists have it, else the floor
+        memcpy(reinterpret_cast<void*>(c[1]), &yes, 4); memcpy(reinterpret_cast<void*>(c[2]), at, 16); memcpy(reinterpret_cast<void*>(c[3]), up, 16); r[0] = 2; return true; }
+    case 0x42E65B68B32C7387ull: ents.erase(*reinterpret_cast<uint64_t*>(c[0])); return true;
+    case 0x80354D9FD1E3C19Full: r[0] = 77; return true;
+    case 0xBF3072E0CFFAE89Eull: r[0] = 1; return true;
+    case 0x00F6E2618E1D85F7ull: button.clear(); return true;
+    case 0xBBCAC00C33D6CC3Cull: r[0] = press; press = false; return true;
+    case HASH_GET_PLAYER_WANTED_LEVEL: r[0] = uint64_t(wanted); return true;
+    case HASH_GET_CLOCK_HOURS: r[0] = 12; return true;
+    case HASH_GET_CLOCK_YEAR: r[0] = 2027; return true;
+    case HASH_GET_CLOCK_DAY_OF_MONTH: r[0] = 1; return true;
+    case HASH_DRAW_LIGHT_WITH_RANGE: ++lights; CHECK(std::hypot(f(0, 0) - px, f(0, 1) - py) < 7.1f && c[2] <= 255 && c[3] <= 255 && c[4] <= 255 && f(5, 0) > .1f && f(5, 0) < 2 && f(6, 0) > 0 && f(6, 0) < 9); return true;
+    default: { char t[24]; snprintf(t, sizeof t, "%016llX", static_cast<unsigned long long>(id)); unknown.insert(t); } return true;
+    }
+}
+void hi_toast(const char* t) { said.push_back(t); }
+bool hi_spawn(int, uint64_t model, const Vector3* at, float, Entity* out) { const uint64_t e[2] = {++last, 1}; ents[last] = {at->x, at->y, at->z, model}; memcpy(static_cast<void*>(out), e, 16); return true; }
+bool hi_give(const Entity*, uint32_t) { return false; }
+void hi_prompt(int, const char* t) { button = t; }
+int hi_play(const char*, const Vector3*, float, float) { return 0; } bool hi_stop(int) { return true; } bool hi_volume(int, float) { return true; }
+bool hi_key(int) { return false; } bool hi_focused() { return true; }
+int hi_setting(const char* n, int first) { const std::string s = n; return s == "jobs" || s == "glint" ? 1 : s == "safes" || s == "alarms" ? 0 : first; }
+void* hi_interiors(const char* n) {
+    static const std::map<std::string, void*> all = {{"ViInteriorsApi", (void*)api}, {"ViInteriorCount", (void*)count}, {"ViInteriorName", (void*)name}, {"ViInteriorPlace", (void*)placeOf}, {"ViPlayerInterior", (void*)playerIn}, {"ViInteriorPeople", (void*)people}, {"ViInteriorLocked", (void*)zero}};
+    const auto i = all.find(n); return i == all.end() ? nullptr : i->second; }
+const char* hi_folder(int which) { return which ? "/nowhere" : folder.c_str(); }
+bool hi_german() { return german; }
+void hi_log(const char* l) { lines.push_back(l); if (getenv("SHOW")) std::printf("  %s\n", l); }
+uint32_t hi_mark(const Vector3* at, const char* n, bool isFar) { marks[++lastMark] = {*at, n, isFar}; return lastMark; }
+bool hi_marked(uint32_t m) { return marks.count(m); } void hi_unmark(uint32_t m) { marks.erase(m); } bool hi_asked() { const bool a = asks; asks = false; return a; }
+}
+static bool logged(const char* what) { for (const std::string& l : lines) if (l.find(what) != std::string::npos) return true; return false; }
+static bool heard(const char* what) { for (const std::string& l : said) if (l.find(what) != std::string::npos) return true; return false; }
+static void next(int to_ = 0) { step = to_ ? to_ : step + 1; stepAt = ms; lines.clear(); said.clear(); lights = 0; }
+static void stand(float x, float y, float z) { px = x; py = y; pz = z + 1.f; }
+static std::string home, target; static size_t before_ = 0;
+static bool play() {                                // true: all is done
+    const long long t = ms - stepAt; CHECK(t < 20 * 60000);
+    switch (step) {
+    case 0: { const Door* d = doorOf("int_home_ss_20_house_07"); stand(d->x - 600, d->y, d->z); next(); return false; }
+    case 1: case 7:                                 // the first comes by itself, the later ones when asked
+        if (marks.empty()) return false;
+        if (step == 1) CHECK(t > 3.5 * 60000 && t < 6 * 60000);
+        CHECK(marks.size() == 1 && !marks.begin()->second.isFar && heard(german ? "Ein Auftrag: Jemand will" : "A job: somebody wants"));
+        for (const std::string& l : lines) { char m[64], a[64], b[64]; if (sscanf(l.c_str(), "job: %63s from %63s to %63s", m, a, b) == 3) home = a, target = b; }
+        CHECK(!home.empty() && home != target); { const Vector3 a = marks.begin()->second.at; CHECK(std::hypot(a.x - px, a.y - py) > 250); stand(a.x - 1.5f, a.y, a.z); } next(step == 1 ? 2 : 8); return false;
+    case 2: case 8:                                 // outside, then in
+        if (t < 2000) return false;
+        for (int i = 0; i < count(); ++i) if (home == kHomes[i].name) inside = i;
+        px += 2.5f; if (!logged("job: it lies at")) return px -= 2.5f, false;
+        next(step == 2 ? 3 : 9); return false;
+    case 3: case 9: {                               // to the thing, whichever of them it is
+        uint64_t it = 0; for (const auto& [id, e] : ents) it = id; CHECK(it);
+        px = ents[it].x - .8f; py = ents[it].y; pz = ents[it].z + .3f; if (button.find(german ? "NEHMEN" : "TAKE") == std::string::npos) return false;
+        if (step == 3) CHECK(t < 3000); before_ = ents.size(); press = true; next(step == 3 ? 4 : 10); return false; }
+    case 4: case 10:
+        if (!logged("job: taken")) { CHECK(t < 2000); return false; }
+        if (marks.empty() || !marks.begin()->second.isFar) return false;
+        CHECK(marks.size() == 1 && ents.size() == before_ - 1 && button.empty() && heard(german ? "Bring es zu der Tür" : "Bring it to the door")); if (step == 4) CHECK(lights >= 0);
+        if (step == 10) { dead = true; next(11); return false; }
+        { const Vector3 a = marks.begin()->second.at; inside = -1; wanted = 2; stand(a.x - 1.5f, a.y, a.z); } next(); return false;
+    case 5:                                         // not with the police behind
+        if (t < 3000) return false;
+        CHECK(!logged("job: done") && said.size() >= 1 && heard("police")); { int n = 0; for (const std::string& s : said) n += s.find("police") != std::string::npos; CHECK(n == 1); } wanted = 0; next(); return false;
+    case 6:
+        if (t < 1500) return false;
+        CHECK(logged("job: done") && marks.empty() && heard("Your money lies by the door") && lights > 20 && ents.size() >= 3);
+        for (const auto& [id, e] : ents) CHECK(std::hypot(e.x - px, e.y - py) < 1.6f && std::fabs(e.z - (pz - 1)) < .2f);
+        german = true; asks = true; stand(px + 700, py, pz - 1); next(); return false;
+    case 11:                                        // dead with it: gone, and nothing stays behind
+        if (t < 500) return false;
+        CHECK(logged("job: lost") && heard("Auftrag ist geplatzt") && marks.empty()); dead = false; next(); return false;
+    case 12: if (t < 3000) return false; CHECK(marks.empty()); for (const auto& [id, e] : ents) CHECK(std::hypot(e.x - px, e.y - py) < 90); return true;
+    }
+    return false;
+}
+extern "C" bool hi_wait(uint32_t wait) { ms += std::max<uint32_t>(wait, 16); hi_frame(); return !play(); }
+int main(int, char** v) { folder = v[1]; CHECK(hi_start()); hi_script(); CHECK(step == 12); std::printf("a job from the call to the money, and one that was lost: ok\n"); for (const std::string& u : unknown) std::printf("not in this world: %s\n", u.c_str()); }

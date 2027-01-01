@@ -1,0 +1,111 @@
+//! What the mod puts on the map: a mark with a name of its own.
+
+use std::ffi::{CStr, c_char};
+
+use crate::tasks::call;
+
+const BLIP_ADD_FOR_COORDS: u64 = 0x0969_2FFD_AAB2_62AC;
+const DOES_BLIP_EXIST: u64 = 0xBF7F_4C4E_327D_05E8;
+const REMOVE_BLIP: u64 = 0xB855_5AB5_0D3C_3625;
+const BLIP_ADD_MODIFIER: u64 = 0x40E9_21D0_99D2_C9B5;
+const BLIP_SET_TEXT: u64 = 0x6D50_6409_F43F_5177;
+const STYLE: u32 = hash(b"blip_style_objective");
+/// Has the radar show a mark only when it is near, and not at its edge. The large map shows it anyway.
+const SHORT_RANGE: u32 = hash(b"blip_modifier_short_range");
+
+/// The game's 32-bit hash of a name in small letters.
+const fn hash(name: &[u8]) -> u32 {
+    let (mut hash, mut at) = (0u32, 0);
+    while at < name.len() {
+        hash = hash.wrapping_add(name[at] as u32);
+        hash = hash.wrapping_add(hash << 10);
+        hash ^= hash >> 6;
+        at += 1;
+    }
+    hash = hash.wrapping_add(hash << 3);
+    hash ^= hash >> 11;
+    hash.wrapping_add(hash << 15)
+}
+
+/// A text as the game's scripts hand it over: an object that gives its words when it is asked.
+#[repr(C)]
+struct Text {
+    functions: *const [unsafe extern "win64" fn(*const Text, u32) -> *const c_char; 8],
+    words: *const c_char,
+}
+
+#[repr(C)]
+struct TextValue {
+    unused: [u64; 3],
+    text: *const Text,
+}
+
+unsafe extern "win64" fn words(text: *const Text, _: u32) -> *const c_char {
+    // SAFETY: the game gives the object back that it was given, during the call.
+    unsafe { (*text).words }
+}
+
+unsafe extern "win64" fn no_words(_: *const Text, _: u32) -> *const c_char {
+    std::ptr::null()
+}
+
+static TEXT: [unsafe extern "win64" fn(*const Text, u32) -> *const c_char; 8] = [no_words, no_words, no_words, words, no_words, no_words, no_words, no_words];
+
+/// Puts a mark on the map; 0 if the game does not. `is_far`: it stays at the edge of the radar.
+///
+/// # Safety
+/// On the script thread.
+pub unsafe fn add(at: [f32; 3], name: &CStr, is_far: bool) -> u32 {
+    let [x, y, z] = at.map(|value| u64::from(value.to_bits()));
+    let text = Text { functions: &raw const TEXT, words: name.as_ptr() };
+    let value = TextValue { unused: [0; 3], text: &raw const text };
+    // SAFETY: the caller's; a style and a 16-byte place, a mark's number and a rule, and a text, of which the game makes its own copy.
+    unsafe {
+        let mark = call(BLIP_ADD_FOR_COORDS, &[u64::from(STYLE), x | y << 32, z]).map_or(0, |made| made[0] as u32);
+        if mark != 0 {
+            call(BLIP_SET_TEXT, &[u64::from(mark), &raw const value as u64]);
+            if !is_far {
+                call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(SHORT_RANGE)]);
+            }
+        }
+        mark
+    }
+}
+
+/// # Safety
+/// On the script thread.
+pub unsafe fn exists(mark: u32) -> bool {
+    // SAFETY: the caller's.
+    mark != 0 && unsafe { call(DOES_BLIP_EXIST, &[u64::from(mark)]) }.is_some_and(|there| there[0] as u8 != 0)
+}
+
+/// # Safety
+/// On the script thread.
+pub unsafe fn remove(mark: u32) {
+    let mut mark = u64::from(mark);
+    // SAFETY: the caller's; the native takes the number's address.
+    unsafe {
+        if exists(mark as u32) {
+            call(REMOVE_BLIP, &[&raw mut mark as u64]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_hashed_as_the_game_does() {
+        assert_eq!((hash(b"blip_modifier_short_range"), hash(b"blip_style_safehouse")), (0x5252_1B55, 0xFA79_D23F));
+    }
+
+    #[test]
+    fn the_game_finds_the_words() {
+        let text = Text { functions: &raw const TEXT, words: c"Auftrag".as_ptr() };
+        // SAFETY: the text above, asked as the game asks.
+        let found = unsafe { CStr::from_ptr(((*text.functions)[3])(&raw const text, 0)) };
+        assert_eq!(found, c"Auftrag");
+        assert_eq!(std::mem::offset_of!(TextValue, text), 0x18);
+    }
+}

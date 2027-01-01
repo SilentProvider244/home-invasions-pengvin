@@ -1,0 +1,135 @@
+// This port's additions to the author's script. Included in the middle of it, in its namespace, before script().
+// ---- Jobs: port/errand.h has the rules.
+constexpr int kWanted = 1002;                     // whose button: that of the thing somebody wants
+errand::Errand g_errand; double g_errandNext = errand::kFirst; bool g_errandRead = false;
+Object g_wantedProp; const Known* g_wantedIn = nullptr; Vector3 g_wantedAt; int g_wantedTries = 0; uint64_t g_wantedTryAt = 0;
+uint32_t g_mark = 0; bool g_hot = false;
+struct Pay { Object prop; int item; }; std::vector<Pay> g_pay; uint64_t g_payAt = 0; Vector3 g_paySpot;
+
+std::wstring errandFile() { return g_dir + L"\\HomeInvasions.job"; }
+void keepErrand() { if (FILE* f = _wfopen(errandFile().c_str(), L"w")) fputs(g_errand.text().c_str(), f), fclose(f); }
+const char* both(const char* english, const char* german) { return hi_german() ? german : english; }
+std::string about(const char* before, const char* after) { const errand::Thing& t = errand::kThings[g_errand.thing]; return std::string(before) + (hi_german() ? t.german : t.english) + after; }
+const Known* homeNamed(const std::string& name) { for (const Known& k : g_homes) if (name == k.home->name) return &k; return nullptr; }
+Vector3 doorOf(const Known& k) { Vector3 p = where(&k); if (!k.doors.empty()) p.x = k.doors[0]->x, p.y = k.doors[0]->y, p.z = k.doors[0]->z; else p.z = k.at[2]; return p; }
+void unmark() { if (g_mark) hi_unmark(g_mark); g_mark = 0; }
+void dropWanted() { if (g_v && g_v->buttonFor == kWanted) takeButton(*g_v); if (exists(g_wantedProp)) remove(g_wantedProp); g_wantedProp = Object{}; g_wantedIn = nullptr; g_wantedTries = 0; }
+void endErrand(double next) { dropWanted(); unmark(); g_errand = {}; g_errandNext = g_book.minutes + next; keepErrand(); }
+void loseErrand() {                               // the player died with it
+    if (g_errand.is != errand::Stage::Carried) return;
+    logf("job: lost"); say(both("You lost what you were carrying. The job is off.", "Du hast verloren, was du dabeihattest. Der Auftrag ist geplatzt.")); endErrand(errand::kAgain);
+}
+void findErrand() {
+    const Vector3 p = where(me()); rules::Dice d{GetTickCount64() * 0x9E3779B97F4A7C15ull ^ g_book.seed};
+    auto good = [](const Known& k) { return !k.doors.empty() && k.home->kind != Kind::Squat && !k.facts.pickOnly && !g_book.empty(k.home->name); };
+    std::vector<const Known*> homes, doors;
+    for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (good(k) && k.places->count > 3 && errand::fitsHome(std::hypot(at.x - p.x, at.y - p.y))) homes.push_back(&k); }
+    if (homes.empty()) { g_errandNext = g_book.minutes + 2; return; }
+    const Known* home = homes[size_t(d.between(0, int(homes.size()) - 1))]; const Vector3 h = doorOf(*home);
+    for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (&k != home && !k.doors.empty() && k.home->kind != Kind::Squat && errand::fitsDoor(std::hypot(at.x - h.x, at.y - h.y))) doors.push_back(&k); }
+    if (doors.empty()) { g_errandNext = g_book.minutes + 2; return; }
+    unmark(); dropWanted();
+    g_errand.is = errand::Stage::Wanted; g_errand.thing = d.between(0, errand::kCount - 1); g_errand.home = home->home->name; g_errand.to = doors[size_t(d.between(0, int(doors.size()) - 1))]->home->name; g_errand.since = g_book.minutes;
+    keepErrand(); logf("job: %s from %s to %s", errand::kThings[g_errand.thing].model, g_errand.home.c_str(), g_errand.to.c_str());
+    say(about(both("A job: somebody wants ", "Ein Auftrag: Jemand will "), both(" out of a home near you. It is marked on your map.", " aus einem Haus in deiner Nähe. Es ist auf der Karte markiert.")).c_str());
+}
+void putWanted(Visit& v) {                        // somewhere in the home, besides what lies there anyway
+    if (now() < g_wantedTryAt) return;
+    g_wantedTryAt = now() + 1000;
+    rules::Dice d{GetTickCount64() + uint64_t(g_wantedTries) * 7919u}; std::vector<int> free;
+    for (int i = 0; i < v.k->places->count; ++i) if (kPlaces[v.k->places->first + i].kind != 2) free.push_back(v.k->places->first + i);
+    for (int looks = 0; looks < 8 && !free.empty(); ++looks) {
+        const size_t pick = size_t(d.between(0, int(free.size()) - 1)); Place p = kPlaces[free[pick]]; free.erase(free.begin() + ptrdiff_t(pick));
+        bool taken = false; for (const Thing& t : v.things) if (!t.taken && exists(t.prop)) taken = taken || apart(where(t.prop), p.x, p.y, p.z) < .45f;
+        if (v.chest.placed) taken = taken || apart(v.chest.at, p.x, p.y, p.z) < 1.2f || apart(v.chest.stand, p.x, p.y, p.z) < 1.5f;
+        if (taken || !felt(p)) continue;
+        Vector3 at = where(me()); at.x = p.x; at.y = p.y; at.z = p.z + .02f; Object o{};
+        if (!spawnObject(modelKey(errand::kThings[g_errand.thing].model), at, &o) || !exists(o)) { logf("job: the thing was not made"); continue; }
+        ENTITY::SET_ENTITY_HEADING(o, d.roll() * 6.28f); g_wantedProp = o; g_wantedIn = v.k; g_wantedAt = at; logf("job: it lies at %.2f %.2f %.2f", at.x, at.y, at.z); return;
+    }
+    if (++g_wantedTries < 6) return;
+    logf("job: no room for it"); say(both("What they want is not here. The job is off.", "Was gesucht wird, ist nicht hier. Der Auftrag ist geplatzt.")); endErrand(errand::kAgain);
+}
+void wanted() {                                   // on the way to the home, and in it
+    if (g_wantedIn && (!g_v || g_v->k != g_wantedIn)) dropWanted();   // the player has left: it is there again the next time
+    if (!g_v || g_errand.home != g_v->k->home->name) { if (g_book.minutes - g_errand.since > errand::kLasts) logf("job: too late"), endErrand(errand::kAgain); return; }
+    Visit& v = *g_v;
+    if (!v.inside || !v.stocked || now() - v.laidAt < 1500) return;
+    if (!g_wantedIn) return putWanted(v);
+    if (!exists(g_wantedProp)) { dropWanted(); return; }
+    const float d = apart(where(me()), g_wantedAt); const bool free = !v.button || v.buttonFor == kWanted;
+    if (d < 1.5f && free && !v.job.on() && !v.pad.on) { const errand::Thing& t = errand::kThings[g_errand.thing]; offer(v, kWanted, g_wantedAt, both(t.takeEnglish, t.takeGerman)); }
+    else if (d > 1.9f && v.buttonFor == kWanted) takeButton(v);
+    if (!v.pressed || v.buttonFor != kWanted) return;
+    dropWanted(); unmark(); g_errand.is = errand::Stage::Carried; g_hot = false; keepErrand(); v.trespass = true; logf("job: taken");
+    say(about(both("You have ", "Du hast "), both(". Bring it to the door marked on your map, there is your money.", ". Bring es zu der Tür, die auf der Karte markiert ist, dort gibt es dein Geld.")).c_str());
+}
+void layPay(const Known& to) {
+    const Vector3 door = doorOf(to), p = where(me()); rules::Dice d{GetTickCount64()};
+    const Known* from = homeNamed(g_errand.home); const std::vector<int> money = errand::pay(from ? from->home->kind : Kind::Plain, d);
+    for (size_t i = 0; i < money.size(); ++i) {
+        const errand::Spot s = errand::before(door.x, door.y, 2 * door.x - p.x, 2 * door.y - p.y, int(i), int(money.size())); Vector3 at = p; at.x = s.x; at.y = s.y; at.z = p.z - 1.f; float z = 0;
+        if (under(s.x, s.y, p.z + .3f, p.z - 2.f, z, nullptr)) at.z = z;
+        at.z += .05f; Object o{};
+        if (spawnObject(modelKey(rules::kItem[money[i]].model), at, &o) && exists(o)) ENTITY::SET_ENTITY_HEADING(o, d.roll() * 6.28f), g_pay.push_back({o, money[i]});
+    }
+    g_payAt = now(); g_paySpot = door; logf("job: done, %zu of %zu bundles at %.2f %.2f %.2f, $%d", g_pay.size(), money.size(), door.x, door.y, door.z, rules::worthOf(money));
+}
+void carried() {
+    const Known* to = homeNamed(g_errand.to); if (!to) return endErrand(errand::kAgain);
+    const Ped m = me(); const Vector3 p = where(m), door = doorOf(*to);
+    if (std::hypot(door.x - p.x, door.y - p.y) > 2.4f || std::fabs(p.z - 1.f - door.z) > 1.4f || g_vi.PlayerInterior() == to->vi || PED::IS_PED_IN_ANY_VEHICLE(m, TRUE, FALSE, FALSE)) { g_hot = false; return; }
+    if (PLAYER::GET_PLAYER_WANTED_LEVEL(m) > 0) { if (!g_hot) g_hot = true, say(both("Nobody opens while the police are after you. Lose them first.", "Niemand macht auf, solange die Polizei hinter dir her ist. Häng sie erst ab.")); return; }
+    for (Pay& o : g_pay) if (exists(o.prop)) remove(o.prop);
+    g_pay.clear(); layPay(*to);
+    if (g_pay.empty()) return;                    // the game made none: it is tried again at the next look
+    say(about(both("You hand over ", "Du übergibst "), both(". Your money lies by the door.", ". Dein Geld liegt an der Tür.")).c_str()); endErrand(errand::kNext);
+}
+void errands() {                                  // every look of the mod
+    if (!g_errandRead) {
+        g_errandRead = true; char text[256] = ""; if (FILE* f = _wfopen(errandFile().c_str(), L"r")) { if (!fgets(text, sizeof text, f)) text[0] = 0; fclose(f); }
+        g_errand = errand::Errand::read(text); if (g_errand.is != errand::Stage::None && (!homeNamed(g_errand.home) || !homeNamed(g_errand.to))) g_errand = {};
+        g_errandNext = g_book.minutes + errand::kFirst;
+    }
+    if (!g_pay.empty() && (now() - g_payAt > 600000 || apart(where(me()), g_paySpot) > 120.f)) { for (Pay& o : g_pay) if (exists(o.prop)) remove(o.prop); g_pay.clear(); }   // not left behind for ever
+    const bool asked = hi_asked();
+    if (!GetPrivateProfileIntW(L"", L"jobs", 0, L"")) { if (g_errand.is != errand::Stage::None) endErrand(errand::kFirst); return; }
+    if (asked && g_errand.is == errand::Stage::Carried) say(both("You still have something to bring. It is marked on your map.", "Du musst noch etwas abliefern. Die Tür ist auf der Karte markiert."));
+    else if (asked && g_v && g_v->inside) say(both("Not in here. Step outside first.", "Nicht hier drin. Geh erst nach draußen."));
+    else if (asked) { findErrand(); if (g_errand.is == errand::Stage::None) say(both("No job near you right now.", "Gerade gibt es in deiner Nähe keinen Auftrag.")); }
+    else if (g_errand.is == errand::Stage::None && g_book.minutes >= g_errandNext && !(g_v && g_v->inside) && PLAYER::GET_PLAYER_WANTED_LEVEL(me()) == 0) findErrand();
+    if (g_errand.is == errand::Stage::None) return;
+    static uint64_t lookAt = 0;                   // a save that loads takes the mark away
+    if (GetTickCount64() >= lookAt) {
+        lookAt = GetTickCount64() + 2000; const bool is = g_errand.is == errand::Stage::Carried;
+        if (!g_mark || !hi_marked(g_mark)) if (const Known* k = homeNamed(is ? g_errand.to : g_errand.home)) { const Vector3 at = doorOf(*k); g_mark = hi_mark(&at, is ? both("Job: hand it over", "Auftrag: abgeben") : both("Job: break in", "Auftrag: Einbruch"), is); }
+    }
+    if (g_errand.is == errand::Stage::Wanted) wanted(); else carried();
+}
+
+// ---- The glint: port/glint.h has the rules.
+std::vector<glint::Light> g_lights; uint64_t g_lightsAt = 0;
+void seeLoot() {                                  // every look of the mod: what there is to light up
+    g_lights.clear(); g_lightsAt = GetTickCount64();
+    if (!GetPrivateProfileIntW(L"", L"glint", 0, L"")) return;
+    const Vector3 p = where(me()); unsigned n = 0;
+    auto see = [&](const Object& prop, int item) {
+        ++n; if (!exists(prop)) return;
+        const Vector3 at = where(prop);
+        if (glint::reaches(std::hypot(at.x - p.x, at.y - p.y), at.z - p.z)) g_lights.push_back({at.x, at.y, at.z, item, n});
+    };
+    if (g_v && g_v->inside) { for (const Thing& t : g_v->things) see(t.taken ? Object{} : t.prop, t.item); if (g_wantedIn == g_v->k) see(g_wantedProp, rules::Jewels); }
+    for (const Pay& o : g_pay) see(o.prop, o.item);
+}
+void drawFrame() {                                // every frame: a light lasts for one
+    if (g_lights.empty()) return;
+    const uint64_t t = GetTickCount64(); const int how = int(GetPrivateProfileIntW(L"", L"glint", 0, L""));
+    if (t - g_lightsAt > glint::kFresh) return g_lights.clear();
+    const Ped m = me(); if (!exists(m)) return;
+    const Vector3 p = where(m);
+    for (const glint::Light& l : g_lights) {
+        const float power = glint::power(t, l.n, std::hypot(l.x - p.x, l.y - p.y), how); if (power <= 0) continue;
+        const glint::Colour c = glint::colour(l.item); Vector3 at = p; at.x = l.x; at.y = l.y; at.z = l.z + .14f;
+        GRAPHICS::DRAW_LIGHT_WITH_RANGE(at, c.r, c.g, c.b, glint::kReach, power);
+    }
+}

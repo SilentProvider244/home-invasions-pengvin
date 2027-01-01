@@ -8,6 +8,8 @@ Break into the homes of VI Interiors. Break the door open or use the snap gun, t
 
 - At the keypad of a safe: move to a digit, jump to press it, aim or Backspace to leave.
 - Loot (normal, more, a lot), police, residents, dogs, safes, alarms and the alarm's volume can be changed in Pause > Settings > PengVIn > Mods.
+- **Glint on loot** (off, subtle, clear): a small light on what you can take, near you and on your floor. Not in the original, off at first.
+- **Break-in jobs** (off at first, not in the original): every now and then somebody wants a laptop, a camera or a notebook out of a certain home. The home is marked on the map, the thing lies there besides the usual loot. Bring it to the second door that gets marked, without police behind you, and your money lies there: about $500 to $1,200. "Ask for a job now" gets you one at once. Who dies with the thing loses it.
 - As in the original, the mod takes the doors of VI Interiors off the map. "Keep VI Interiors' doors on the map" leaves them there.
 - Messages are in English, or in German when the game is.
 

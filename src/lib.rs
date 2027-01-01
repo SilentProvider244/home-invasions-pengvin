@@ -1,5 +1,6 @@
 //! Home Invasions on PengVIn: gives the author's code (`upstream/`, through `port/platform.cpp`) the game, the screen, the sound and the settings.
 
+mod marks;
 mod sound;
 mod tasks;
 
@@ -36,6 +37,7 @@ const FUNCTIONS: [&str; 13] = [
 unsafe extern "C" {
     fn hi_start() -> bool;
     fn hi_script();
+    fn hi_frame();
     fn hi_end();
 }
 
@@ -44,6 +46,8 @@ static SETTINGS: OnceLock<Vec<Setting>> = OnceLock::new();
 static FOLDERS: OnceLock<[CString; 2]> = OnceLock::new();
 static INTERIORS: AtomicUsize = AtomicUsize::new(0);
 static STARTED: AtomicBool = AtomicBool::new(false);
+/// The player asked for a job.
+static ASKED: AtomicBool = AtomicBool::new(false);
 
 struct Setting {
     name: &'static str,
@@ -110,12 +114,22 @@ fn settings(host: &Host) -> Vec<Setting> {
     let (label, about) = ("Loot / Beute", "How much lies in a home; normal is as in the original. For homes you have not entered yet. / Wie viel in einem Haus liegt; normal ist wie im Original. Gilt für Häuser, die du noch nicht betreten hast.");
     let amounts = ["Normal / normal", "More / mehr", "A lot / viel"];
     all.extend(config.register_choice("loot", label, about, &amounts, 0, None, 0).map(|id| Setting { name: "loot", id, kind: Kind::Choice }));
+    let (label, about) = ("Glint on loot / Beute schimmert", "A small light on what you can take, near you and on your floor. Not in the original. / Ein kleines Licht auf dem, was du mitnehmen kannst, in deiner Nähe und auf deinem Stockwerk. Gibt es im Original nicht.");
+    let strengths = ["Off / aus", "Subtle / leicht", "Clear / deutlich"];
+    all.extend(config.register_choice("glint", label, about, &strengths, 0, None, 0).map(|id| Setting { name: "glint", id, kind: Kind::Choice }));
     for (name, label, about, first, most, step) in [
         ("alarm_volume", "Alarm volume (%) / Lautstärke des Alarms (%)", "", 50, 100, 5),
         ("empty_for_minutes", "Minutes until a home has loot again / Minuten bis es wieder Beute gibt", "336 is a week in the game. / 336 sind eine Woche im Spiel.", 336, 2016, 48),
     ] {
         all.extend(config.register_int(name, label, about, first, 0, most, step, None, 0).map(|id| Setting { name, id, kind: Kind::Number }));
     }
+    let about = "Somebody wants a certain thing out of a certain home and pays for it at another door. Not in the original. / Jemand will etwas Bestimmtes aus einem bestimmten Haus und bezahlt dafür an einer anderen Tür. Gibt es im Original nicht.";
+    all.extend(config.register_bool("jobs", "Break-in jobs / Einbruch-Aufträge", about, false, None, 0).map(|id| Setting { name: "jobs", id, kind: Kind::Switch }));
+    unsafe extern "C" fn asked(_: usize, _: ConfigId) {
+        ASKED.store(true, Ordering::Relaxed);
+    }
+    let about = "With the jobs switched on. Another one than the one you have, if you have not taken anything yet. / Wenn die Aufträge an sind. Ersetzt den jetzigen, solange du noch nichts genommen hast.";
+    config.register_button("job_now", "Ask for a job now / Jetzt nach einem Auftrag fragen", about, asked, 0);
     all
 }
 
@@ -164,6 +178,10 @@ impl NativeMod for HomeInvasions {
             if host().is_none_or(|host| host.fibers().spawn(script, 0).is_none()) {
                 warn("the mod is off: PengVIn does not start its fiber");
             }
+        }
+        if player_ready {
+            // SAFETY: the script thread; the author's script waits in its fiber meanwhile.
+            unsafe { hi_frame() };
         }
     }
 
@@ -313,6 +331,29 @@ unsafe extern "C" fn hi_interiors(name: *const c_char) -> *const c_void {
 #[unsafe(no_mangle)]
 extern "C" fn hi_folder(which: i32) -> *const c_char {
     FOLDERS.get().map_or(c"/nowhere".as_ptr(), |folders| folders[usize::from(which != 0)].as_ptr())
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hi_mark(at: *const Vector3, name: *const c_char, is_far: bool) -> u32 {
+    // SAFETY: a place and a text, on the script thread.
+    unsafe { marks::add(place(at), CStr::from_ptr(name), is_far) }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_marked(mark: u32) -> bool {
+    // SAFETY: the author's script calls it, on the script thread.
+    unsafe { marks::exists(mark) }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_unmark(mark: u32) {
+    // SAFETY: as above.
+    unsafe { marks::remove(mark) }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_asked() -> bool {
+    ASKED.swap(false, Ordering::Relaxed)
 }
 
 #[unsafe(no_mangle)]

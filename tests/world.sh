@@ -1,0 +1,13 @@
+#!/bin/bash
+# Builds the script as the mod has it, with a small world instead of the game, and plays several jobs in it.
+set -e
+cd "$(dirname "$(readlink -f "$0")")/.."
+made=$(ls -t target/release/build/home-invasions*/*/out/homeinvasions.cpp target/release/build/home-invasions*/out/homeinvasions.cpp 2>/dev/null | head -1)
+out=$(mktemp -d)
+hashes=()
+for name in PLAYER_PED_ID GET_ENTITY_COORDS DOES_ENTITY_EXIST IS_ENTITY_DEAD START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE GET_PLAYER_WANTED_LEVEL DRAW_LIGHT_WITH_RANGE GET_CLOCK_HOURS GET_CLOCK_YEAR GET_CLOCK_DAY_OF_MONTH; do
+    hash=$(grep -oE " $name\(.*invoke<[A-Za-z0-9]+>\(0x[0-9A-Fa-f]+ull" upstream/natives.h | head -1 | grep -oE '0x[0-9A-Fa-f]+ull$')
+    hashes+=("-DHASH_$name=$hash")
+done
+g++ -std=c++20 -g -w -fno-strict-aliasing -fsanitize=address,undefined -fno-sanitize=alignment -Iport -Iupstream "${hashes[@]}" "$made" tests/world.cpp -o "$out/world" -lpthread
+for round in 1 2 3 4 5; do mkdir "$out/$round"; echo "seed $((round * 7919))" > "$out/$round/HomeInvasions.sav"; "$out/world" "$out/$round"; done | sort | uniq -c

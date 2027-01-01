@@ -13,6 +13,9 @@ const CHANGES: &[(&str, &str)] = &[
     ("std::ifstream in(file.c_str(), std::ios::binary);", "std::ifstream in(hi_path(file.c_str()), std::ios::binary);"),
     // The settings are in PengVIn's menu: a change is taken while the game runs.
     ("if (g_set.debug) { static uint64_t next = 0; if (t > next)", "{ static uint64_t next = 0; if (t > next)"),
+    // How much lies in a home is a setting here.
+    ("#include \"rules.h\"\n", "#include \"rules.h\"\n#include \"loot.h\"\n"),
+    ("for (int item : rules::stock(v.k->home->kind, d)) {", "for (int item : loot::stock(v.k->home->kind, d, loot::Much(GetPrivateProfileIntW(L\"\", L\"loot\", 0, L\"\")))) {"),
 ];
 
 fn main() {

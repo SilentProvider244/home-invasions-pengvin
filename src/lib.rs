@@ -48,7 +48,15 @@ static STARTED: AtomicBool = AtomicBool::new(false);
 struct Setting {
     name: &'static str,
     id: ConfigId,
-    is_number: bool,
+    kind: Kind,
+}
+
+#[derive(Clone, Copy)]
+enum Kind {
+    Switch,
+    Number,
+    /// One of some words, by its number.
+    Choice,
 }
 
 fn host() -> Option<&'static Host> {
@@ -97,13 +105,16 @@ fn settings(host: &Host) -> Vec<Setting> {
     ];
     let mut all = Vec::new();
     for (name, label, about, first) in switches {
-        all.extend(config.register_bool(name, label, about, first, None, 0).map(|id| Setting { name, id, is_number: false }));
+        all.extend(config.register_bool(name, label, about, first, None, 0).map(|id| Setting { name, id, kind: Kind::Switch }));
     }
+    let (label, about) = ("Loot / Beute", "How much lies in a home; normal is as in the original. For homes you have not entered yet. / Wie viel in einem Haus liegt; normal ist wie im Original. Gilt für Häuser, die du noch nicht betreten hast.");
+    let amounts = ["Normal / normal", "More / mehr", "A lot / viel"];
+    all.extend(config.register_choice("loot", label, about, &amounts, 0, None, 0).map(|id| Setting { name: "loot", id, kind: Kind::Choice }));
     for (name, label, about, first, most, step) in [
         ("alarm_volume", "Alarm volume (%) / Lautstärke des Alarms (%)", "", 50, 100, 5),
         ("empty_for_minutes", "Minutes until a home has loot again / Minuten bis es wieder Beute gibt", "336 is a week in the game. / 336 sind eine Woche im Spiel.", 336, 2016, 48),
     ] {
-        all.extend(config.register_int(name, label, about, first, 0, most, step, None, 0).map(|id| Setting { name, id, is_number: true }));
+        all.extend(config.register_int(name, label, about, first, 0, most, step, None, 0).map(|id| Setting { name, id, kind: Kind::Number }));
     }
     all
 }
@@ -274,8 +285,11 @@ unsafe extern "C" fn hi_setting(name: *const c_char, first: i32) -> i32 {
     let name = unsafe { text(name) };
     let setting = SETTINGS.get().and_then(|all| all.iter().find(|setting| setting.name == name));
     match (host(), setting) {
-        (Some(host), Some(setting)) if setting.is_number => host.config().get_int(setting.id) as i32,
-        (Some(host), Some(setting)) => host.config().get_bool(setting.id).into(),
+        (Some(host), Some(setting)) => match setting.kind {
+            Kind::Switch => host.config().get_bool(setting.id).into(),
+            Kind::Number => host.config().get_int(setting.id) as i32,
+            Kind::Choice => host.config().get_choice(setting.id).min(2) as i32,
+        },
         _ => first,
     }
 }

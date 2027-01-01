@@ -115,7 +115,7 @@ pcall(vise.events.on, "home_invasions:way", function(d: any)
 end)
 local face_tries, face_wait = 0, 0.0
 local function look_for_face(dt: number)
-    if face ~= nil or marlow == nil or face_tries >= 20 then
+    if face ~= nil or marlow == nil or face_tries >= 60 then
         return
     end
     face_wait -= dt
@@ -125,16 +125,16 @@ local function look_for_face(dt: number)
     face_tries, face_wait = face_tries + 1, 3.0
     local gui = (vise :: any).gameui
     if type(gui) ~= "table" or type(gui.picture_load) ~= "function" then
-        face_tries = 20
+        face_tries = 60
         return
     end
-    local fine, key = pcall(gui.picture_load, FACE, "home_invasions_marlow")
+    local fine, key, why = pcall(gui.picture_load, FACE, "home_invasions_marlow")
     if fine and type(key) == "string" then
         face = key
         contact(true)
         vise.log(LOG .. "Marlow has a face")
-    elseif face_tries == 20 then
-        vise.log(LOG .. "no face for Marlow: " .. tostring(key))
+    elseif face_tries == 60 then
+        vise.log(LOG .. "no face for Marlow: " .. tostring(key) .. ", " .. tostring(why))
     end
 end
 -- { n, amount }: the wage goes to the bank account, if the wallet has no room for it. Each is paid once. The game books it itself, and only if it

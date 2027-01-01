@@ -188,18 +188,18 @@ void errands() {                                  // every look of the mod
         char home[64] = "", to[64] = "";
         if (sscanf(hi_test(), "%63s %63s", home, to) == 2) g_test = {true, home, to}, g_errand = {}, g_errandNext = g_book.minutes + .1, logf("test: a job from %s to %s", home, to);
     }
-    static uint32_t payMark = 0; static uint64_t payLook = 0;
-    if (GetTickCount64() >= payLook) {            // the mark stays at the door until the money is picked up
-        payLook = GetTickCount64() + 1000; bool lies = false; for (const Pay& o : g_pay) lies = lies || !o.had;
-        if (payMark && (!lies || !hi_marked(payMark))) hi_unmark(payMark), payMark = 0;
-        if (lies && !payMark) payMark = hi_mark(&g_paySpot, both("Your money", "Dein Geld"), true);
-    }
-    keepBeam();
     if (!g_pay.empty() && (now() - g_payAt > 600000 || apart(where(me()), g_paySpot) > 120.f)) { for (Pay& o : g_pay) if (exists(o.prop)) remove(o.prop); g_pay.clear(); }   // not left behind for ever
     for (Pay& o : g_pay) if (!o.had && !exists(o.prop) && apart(where(me()), g_paySpot) < 6.f) {
         o.had = true; int had = 0; for (const Pay& all : g_pay) had += all.had;
         logf("job: money picked up, %s, %d of %zu", rules::kItem[o.item].name, had, g_pay.size());
     }
+    static uint32_t payMark = 0; static uint64_t payLook = 0;
+    if (GetTickCount64() >= payLook || (payMark && g_pay.empty())) {            // the mark stays at the door until the money is picked up
+        payLook = GetTickCount64() + 1000; bool lies = false; for (const Pay& o : g_pay) lies = lies || !o.had;
+        if (payMark && (!lies || !hi_marked(payMark))) hi_unmark(payMark), payMark = 0;
+        if (lies && !payMark) payMark = hi_mark(&g_paySpot, both("Your money", "Dein Geld"), true);
+    }
+    keepBeam();
     const bool asked = hi_asked(); const int way = hi_way();
     static bool first = true; if (first) first = false, remindErrand();
     if (!GetPrivateProfileIntW(L"", L"jobs", 0, L"")) { if (g_errand.is != errand::Stage::None) endErrand(errand::kFirst); return; }

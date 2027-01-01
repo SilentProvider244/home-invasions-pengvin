@@ -51,9 +51,9 @@ inline Way way(bool carried, float metres, bool german) {
     if (tens >= 1000) std::snprintf(far_, sizeof far_, german ? "%d,%d km" : "%d.%d km", (tens + 50) / 1000, (tens + 50) % 1000 / 100); else std::snprintf(far_, sizeof far_, "%d m", tens < 50 ? 50 : tens);
     const std::string about = german ? std::string(tens < 50 ? "keine " : "etwa ") + far_ : std::string(tens < 50 ? "less than " : "about ") + far_;
     const std::string start = german ? std::string("Ist markiert. ") + (carried ? "Die Tür" : "Das Haus") + " ist " + about + " weg" : std::string("It's marked. The ") + (carried ? "door" : "home") + " is " + about + " away";
-    const std::string end = german ? ". Folge der pinken Linie auf dem Radar bis zum Schlüssel." : ". Follow the pink line on the radar to the key.";
+    const std::string end = german ? ". Folge der pinken Linie auf der Karte bis zur pinken Tür." : ". Follow the pink line on the map to the pink door.";
     return {start + end, start + (german ? ", Nähe {street}" : ", near {street}") + end,
-            german ? "Weg markiert, " + about + ". Folge der pinken Linie auf dem Radar bis zum Schlüssel." : "Way marked, " + about + ". Follow the pink line on the radar to the key."};
+            german ? "Weg markiert, " + about + ". Folge der pinken Linie auf der Karte bis zur pinken Tür." : "Way marked, " + about + ". Follow the pink line on the map to the pink door."};
 }
 inline int worth(Kind k) { return k == Kind::Rich ? 1100 : k == Kind::Shady ? 800 : k == Kind::Remote ? 450 : 500; }
 // The money, as the game's own bundles.

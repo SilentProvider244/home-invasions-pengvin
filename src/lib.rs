@@ -130,6 +130,8 @@ fn settings(host: &Host) -> Vec<Setting> {
     }
     let about = "Somebody wants a certain thing out of a certain home and pays for it at another door. Not in the original. / Jemand will etwas Bestimmtes aus einem bestimmten Haus und bezahlt dafür an einer anderen Tür. Gibt es im Original nicht.";
     all.extend(config.register_bool("jobs", "Break-in jobs / Einbruch-Aufträge", about, false, None, 0).map(|id| Setting { name: "jobs", id, kind: Kind::Switch }));
+    let about = "The pink line on the map to a job, when you ask for the way. / Die pinke Linie auf der Karte zum Auftrag, wenn du nach dem Weg fragst.";
+    all.extend(config.register_bool("job_line", "Line to the job on the map / Linie zum Auftrag auf der Karte", about, true, None, 0).map(|id| Setting { name: "job_line", id, kind: Kind::Switch }));
     unsafe extern "C" fn asked(_: usize, _: ConfigId) {
         ASKED.store(true, Ordering::Relaxed);
     }

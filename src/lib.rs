@@ -13,6 +13,9 @@ use pengvin_mod::{Host, LogLevel, NativeMod, Utf8, declare_mod};
 const NOTICE_MS: u32 = 7_000;
 const ASK: &str = "vi-interiors.ask";
 const ANSWER: &str = "vi-interiors.api";
+/// What the table of VI Interiors begins with: its size, and since pengvin.4 this tag, where there were zeros before.
+const TABLE_TAG: u32 = u32::from_le_bytes(*b"VIIN");
+const TABLE_HEAD: usize = 8;
 /// The functions of VI Interiors, in the order of its table.
 const FUNCTIONS: [&str; 13] = [
     "ViInteriorsApi",
@@ -50,6 +53,26 @@ struct Setting {
 
 fn host() -> Option<&'static Host> {
     HOST.get()
+}
+
+/// Whether the table of VI Interiors is at this address, with a function in every place. Any mod can send the event that names it.
+fn is_table(address: usize, is_readable: impl Fn(usize, usize) -> bool) -> bool {
+    let size = TABLE_HEAD + FUNCTIONS.len() * size_of::<usize>();
+    if !address.is_multiple_of(align_of::<usize>()) || !is_readable(address, size) {
+        return false;
+    }
+    // SAFETY: aligned, and readable as far as the table goes.
+    let (said, tag, functions) = unsafe {
+        let head = address as *const u32;
+        (head.read() as usize, head.add(1).read(), ((address + TABLE_HEAD) as *const [usize; FUNCTIONS.len()]).read())
+    };
+    said >= size && (tag == TABLE_TAG || tag == 0) && functions.iter().all(|function| is_readable(*function, 1))
+}
+
+/// The address in the event: sixteen hexadecimal digits in quotes.
+fn address_in(text: &str) -> Option<usize> {
+    let digits = text.strip_prefix('"')?.strip_suffix('"')?;
+    (digits.len() == 16 && digits.bytes().all(|digit| digit.is_ascii_hexdigit())).then(|| usize::from_str_radix(digits, 16).ok())?
 }
 
 fn warn(message: &str) {
@@ -106,9 +129,11 @@ impl NativeMod for HomeInvasions {
     fn register(&self, host: Host) -> Result<(), String> {
         unsafe extern "C" fn answered(_: usize, _: Utf8, table: Utf8) {
             // SAFETY: the text is there for the call.
-            let address = unsafe { table.text(32) }.and_then(|text| usize::from_str_radix(text.trim_matches('"'), 16).ok());
-            if let Some(address) = address.filter(|address| *address != 0) {
-                INTERIORS.store(address, Ordering::Release);
+            let address = unsafe { table.text(32) }.and_then(address_in);
+            let Some(host) = crate::host() else { return };
+            match address.filter(|address| is_table(*address, |at, size| host.memory().is_readable(at, size))) {
+                Some(address) => INTERIORS.store(address, Ordering::Release),
+                None => warn("what came as the functions of VI Interiors is not that, and is not used"),
             }
         }
         host.events().subscribe(ANSWER, answered, 0).ok_or("PengVIn does not let the mod hear of VI Interiors")?;
@@ -182,21 +207,33 @@ unsafe extern "C" fn hi_toast(message: *const c_char) {
     }
 }
 
+/// The author's `Vector3` and `Entity`: packed, so at any address.
+type Vector3 = [f32; 4];
+type Entity = [u64; 2];
+
+/// # Safety
+/// There is a `Vector3`, at any address.
+unsafe fn place(at: *const Vector3) -> [f32; 3] {
+    // SAFETY: the caller's.
+    let [x, y, z, _] = unsafe { at.read_unaligned() };
+    [x, y, z]
+}
+
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hi_spawn(kind: i32, model: u64, at: *const f32, heading: f32, out: *mut u64) -> bool {
-    // SAFETY: three numbers, room for two values, and the mod's fiber.
+unsafe extern "C" fn hi_spawn(kind: i32, model: u64, at: *const Vector3, heading: f32, out: *mut Entity) -> bool {
+    // SAFETY: a place, room for an entity, and the mod's fiber.
     unsafe {
-        let at = [*at, *at.add(1), *at.add(2)];
+        let at = place(at);
         let made = if kind == 0 { tasks::spawn_object(model, at) } else { tasks::spawn_ped(model, at, heading) };
-        out.copy_from_nonoverlapping(made.unwrap_or_default().as_ptr(), 2);
+        out.write_unaligned(made.unwrap_or_default());
         made.is_some()
     }
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hi_give(ped: *const u64, weapon: u32) -> bool {
-    // SAFETY: two values, and the mod's fiber.
-    unsafe { tasks::give([*ped, *ped.add(1)], weapon) }
+unsafe extern "C" fn hi_give(ped: *const Entity, weapon: u32) -> bool {
+    // SAFETY: an entity, and the mod's fiber.
+    unsafe { tasks::give(ped.read_unaligned(), weapon) }
 }
 
 #[unsafe(no_mangle)]
@@ -206,9 +243,9 @@ unsafe extern "C" fn hi_prompt(button: i32, words: *const c_char) {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hi_play(name: *const c_char, at: *const f32, range: f32, volume: f32) -> i32 {
-    // SAFETY: a text and three numbers.
-    unsafe { sound::play(&text(name), [*at, *at.add(1), *at.add(2)], range, volume) }
+unsafe extern "C" fn hi_play(name: *const c_char, at: *const Vector3, range: f32, volume: f32) -> i32 {
+    // SAFETY: a text and a place.
+    unsafe { sound::play(&text(name), place(at), range, volume) }
 }
 
 #[unsafe(no_mangle)]
@@ -255,11 +292,8 @@ unsafe extern "C" fn hi_interiors(name: *const c_char) -> *const c_void {
     // SAFETY: a text.
     let name = unsafe { text(name) };
     let Some(at) = FUNCTIONS.iter().position(|function| *function == name).filter(|_| table != 0) else { return std::ptr::null() };
-    let place = 8 + at * 8;
-    // SAFETY: VI Interiors gave the address of its table, which stays for as long as the game runs and begins with its size.
-    unsafe {
-        if (*(table as *const u32) as usize) < place + 8 { std::ptr::null() } else { *((table + place) as *const *const c_void) }
-    }
+    // SAFETY: `is_table` found the table there, with all of these functions; it stays for as long as the game runs.
+    unsafe { *((table + TABLE_HEAD + at * size_of::<usize>()) as *const *const c_void) }
 }
 
 #[unsafe(no_mangle)]
@@ -270,4 +304,70 @@ extern "C" fn hi_folder(which: i32) -> *const c_char {
 #[unsafe(no_mangle)]
 extern "C" fn hi_german() -> bool {
     tasks::is_german()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two numbers of eight bytes at an address that only four divide, as in the author's `Strong`.
+    #[repr(C, align(8))]
+    struct Packed([u32; 9]);
+
+    #[test]
+    fn what_the_author_packed_can_be_at_any_address() {
+        let mut room = Packed([u32::MAX; 9]);
+        let out = (&raw mut room.0[1]).cast::<Entity>();
+        assert_eq!(out as usize % 8, 4);
+        let mut at = Packed([0; 9]);
+        for (number, value) in [1.5f32, -2.0, 30.25, 9.0].into_iter().enumerate() {
+            at.0[number + 1] = value.to_bits();
+        }
+        let at = (&raw const at.0[1]).cast::<Vector3>();
+        // SAFETY: a place, and room for an entity; without PengVIn nothing is made.
+        unsafe {
+            assert_eq!(place(at), [1.5, -2.0, 30.25]);
+            assert!(!hi_spawn(0, 1, at, 0.0, out) && !hi_give(out, 1));
+            assert_eq!(hi_play(c"none".as_ptr(), at, 1.0, 1.0), 0);
+        }
+        assert_eq!(room.0, [u32::MAX, 0, 0, 0, 0, u32::MAX, u32::MAX, u32::MAX, u32::MAX]);
+    }
+
+    #[repr(C, align(8))]
+    struct Table {
+        head: [u32; 2],
+        functions: [usize; FUNCTIONS.len()],
+    }
+
+    #[test]
+    fn only_the_table_of_vi_interiors_is_used() {
+        const FUNCTION: usize = 0x5000;
+        let size = size_of::<Table>() as u32;
+        let mut table = Table { head: [size, TABLE_TAG], functions: [FUNCTION; FUNCTIONS.len()] };
+        let at = &raw mut table;
+        let address = at as usize;
+        let there = |at: usize, len: usize| at == FUNCTION || (at >= address && at - address + len <= size as usize);
+        assert!(is_table(address, there));
+        for (head, fits) in [([size, 0], true), ([size + 8, TABLE_TAG], true), ([size - 8, TABLE_TAG], false), ([size, 7], false), ([0, 0], false)] {
+            // SAFETY: the table above.
+            unsafe { (*at).head = head };
+            assert_eq!(is_table(address, there), fits, "{head:?}");
+        }
+        // SAFETY: as above.
+        unsafe { (*at).head = [size, TABLE_TAG] };
+        for wrong in [0, 8, 0x10, address + 1, address + 4, address + 8, usize::MAX - 7] {
+            assert!(!is_table(wrong, there), "{wrong:#x}");
+        }
+        // SAFETY: as above.
+        unsafe { (*at).functions[12] = 0 };
+        assert!(!is_table(address, there), "a place without a function");
+    }
+
+    #[test]
+    fn the_event_has_sixteen_digits_in_quotes() {
+        assert_eq!(address_in("\"00007f0012345678\""), Some(0x7f00_1234_5678));
+        for wrong in ["", "\"", "\"\"", "00007f0012345678", "\"7f0012345678\"", "\"+0007f0012345678\"", "\"0000zf0012345678\""] {
+            assert_eq!(address_in(wrong), None, "{wrong}");
+        }
+    }
 }

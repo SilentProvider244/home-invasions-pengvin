@@ -14,10 +14,11 @@ extern "C" {
 bool hi_native(uint64_t id, const uint64_t* cells, uint32_t count, uint64_t* results);
 bool hi_wait(uint32_t ms);
 void hi_toast(const char* text);
-bool hi_spawn(int kind, uint64_t model, const float* at, float heading, uint64_t* out);
-bool hi_give(const uint64_t* ped, uint32_t key);
+// Vector3 and Entity are packed, so they can be at any address: src/lib.rs reads and writes them as such.
+bool hi_spawn(int kind, uint64_t model, const Vector3* at, float heading, Entity* out);
+bool hi_give(const Entity* ped, uint32_t key);
 void hi_prompt(int id, const char* text);
-int hi_play(const char* name, const float* at, float range, float volume);
+int hi_play(const char* name, const Vector3* at, float range, float volume);
 bool hi_stop(int id);
 bool hi_volume(int id, float volume);
 bool hi_key(int vk);
@@ -53,7 +54,7 @@ std::string words(const char* text) { return hi_german() ? inGerman(text) : std:
 int notice(int, const char* text, float) { hi_toast(words(text).c_str()); return 1; }
 int playAt(const wchar_t* file, Vector3 at, float range, float volume, BOOL) {
     std::string name = narrow(file); name = name.substr(name.find_last_of("\\/") + 1);
-    return hi_play(name.c_str(), &at.x, range, volume);
+    return hi_play(name.c_str(), &at, range, volume);
 }
 BOOL stopSound(int id) { return hi_stop(id); }
 BOOL soundVolume(int id, float volume) { return hi_volume(id, volume); }
@@ -123,9 +124,9 @@ uint64_t* nativeCall() {
     return g_results;
 }
 void showNotification(const char* text) { notice(4, text, 7.f); }
-BOOL spawnObject(uint64_t model, Vector3 at, Object* out) { return hi_spawn(0, model, &at.x, 0, &out->a); }
-BOOL spawnPed(uint64_t model, Vector3 at, float heading, Ped* out) { return hi_spawn(1, model, &at.x, heading, &out->a); }
-BOOL giveWeapon(Ped ped, uint32_t key) { return hi_give(&ped.a, key); }
+BOOL spawnObject(uint64_t model, Vector3 at, Object* out) { return hi_spawn(0, model, &at, 0, out); }
+BOOL spawnPed(uint64_t model, Vector3 at, float heading, Ped* out) { return hi_spawn(1, model, &at, heading, out); }
+BOOL giveWeapon(Ped ped, uint32_t key) { return hi_give(&ped, key); }
 
 // ---- What src/lib.rs calls
 bool hi_start() { return DllMain(kSelf, DLL_PROCESS_ATTACH, nullptr) && g_script; }

@@ -6,7 +6,7 @@ Break into the homes of VI Interiors. Break the door open or use the snap gun, t
 
 **Needs the mod VI Interiors.** It prepares its buildings at its first start; Home Invasions works after the restart that follows.
 
-- At the keypad of a safe: move to a digit, jump to press it, aim to leave.
+- At the keypad of a safe: move to a digit, jump to press it, aim or Backspace to leave.
 - Police, residents, dogs, safes, alarms and the alarm's volume can be changed in Pause > Settings > PengVIn > Mods.
 - As in the original, the mod takes the doors of VI Interiors off the map. "Keep VI Interiors' doors on the map" leaves them there.
 - Messages are in English, or in German when the game is.

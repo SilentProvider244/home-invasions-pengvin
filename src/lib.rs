@@ -1,5 +1,6 @@
 //! Home Invasions on PengVIn: gives the author's code (`upstream/`, through `port/platform.cpp`) the game, the screen, the sound and the settings.
 
+mod beam;
 mod marks;
 mod notice;
 mod phone;
@@ -132,8 +133,8 @@ fn settings(host: &Host) -> Vec<Setting> {
     all.extend(config.register_bool("villa_marks", "Villas on the map / Villen auf der Karte", about, true, None, 0).map(|id| Setting { name: "villa_marks", id, kind: Kind::Switch }));
     let about = "Somebody wants a certain thing out of a certain home and pays for it at another door. Not in the original. / Jemand will etwas Bestimmtes aus einem bestimmten Haus und bezahlt dafür an einer anderen Tür. Gibt es im Original nicht.";
     all.extend(config.register_bool("jobs", "Break-in jobs / Einbruch-Aufträge", about, false, None, 0).map(|id| Setting { name: "jobs", id, kind: Kind::Switch }));
-    let about = "The pink line on the map to a job, when you ask for the way. / Die pinke Linie auf der Karte zum Auftrag, wenn du nach dem Weg fragst.";
-    all.extend(config.register_bool("job_line", "Line to the job on the map / Linie zum Auftrag auf der Karte", about, true, None, 0).map(|id| Setting { name: "job_line", id, kind: Kind::Switch }));
+    let about = "The pink line on the map to a job, when you ask for the way, and the pink light at its door. / Die pinke Linie auf der Karte zum Auftrag, wenn du nach dem Weg fragst, und das pinke Licht an seiner Tür.";
+    all.extend(config.register_bool("job_line", "Line and light to the job / Linie und Licht zum Auftrag", about, true, None, 0).map(|id| Setting { name: "job_line", id, kind: Kind::Switch }));
     unsafe extern "C" fn asked(_: usize, _: ConfigId) {
         ASKED.store(true, Ordering::Relaxed);
     }
@@ -383,6 +384,18 @@ unsafe extern "C" fn hi_line(at: *const Vector3) -> bool {
             return false;
         }
         route::start(place(at))
+    }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hi_beam(at: *const Vector3) -> bool {
+    // SAFETY: a place on the ground, or null, on the script thread.
+    unsafe {
+        if at.is_null() {
+            beam::remove();
+            return false;
+        }
+        beam::put(place(at))
     }
 }
 

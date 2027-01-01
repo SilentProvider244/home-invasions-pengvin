@@ -27,7 +27,7 @@ const PICTURE: u32 = hash(b"blip_door");
 const SHORT_RANGE: u32 = hash(b"blip_modifier_short_range");
 
 /// The game's 32-bit hash of a name in small letters.
-const fn hash(name: &[u8]) -> u32 {
+pub const fn hash(name: &[u8]) -> u32 {
     let (mut hash, mut at) = (0u32, 0);
     while at < name.len() {
         hash = hash.wrapping_add(name[at] as u32);

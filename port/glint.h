@@ -10,9 +10,10 @@ constexpr float kNear = 7.f, kFloor = 2.2f;       // metres: not from room to ro
 constexpr float kReach = .8f;                    // how far the light goes
 constexpr uint64_t kEvery = 2600, kFlash = 420, kFresh = 400;   // ms: between two flashes, how long one is, and how long a list counts
 
+constexpr int kJob = -1;                          // instead of an item: what a job is about, in the pink of its mark
 struct Light { float x, y, z; int item; unsigned n; };
 struct Colour { int r, g, b; };
-inline Colour colour(int item) { return item == rules::Jewels ? Colour{205, 228, 255} : Colour{255, 214, 150}; }
+inline Colour colour(int item) { return item == kJob ? Colour{255, 70, 170} : item == rules::Jewels ? Colour{205, 228, 255} : Colour{255, 214, 150}; }
 inline bool reaches(float across, float up) { return across < kNear && std::fabs(up) < kFloor; }
 // How strong the light is now: a faint glow, and a flash that comes round, for each thing at its own time.
 inline float power(uint64_t ms, unsigned n, float across, int how) {

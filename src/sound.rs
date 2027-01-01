@@ -1,4 +1,4 @@
-//! The alarm's two sounds, at a place in the world.
+//! The alarm's two sounds and Marlow's voice, at a place in the world.
 
 use std::sync::{Mutex, OnceLock};
 
@@ -24,6 +24,13 @@ struct Playing {
 }
 
 static CLIPS: OnceLock<Vec<Clip>> = OnceLock::new();
+/// What Marlow says, by the number of the line: the first is 1. A file that is missing is silent, there is the subtitle.
+static LINES: OnceLock<Vec<Option<Clip>>> = OnceLock::new();
+/// The voice that is speaking, and where its sound is.
+static SPEAKS: Mutex<u32> = Mutex::new(0);
+const LINE_COUNT: usize = 22;
+const HEARD_FROM: f32 = 25.0;
+
 static PLAYING: Mutex<(i32, Option<Playing>)> = Mutex::new((0, None));
 
 fn playing() -> std::sync::MutexGuard<'static, (i32, Option<Playing>)> {
@@ -64,6 +71,12 @@ pub fn load(host: &Host) {
         clip
     });
     let _ = CLIPS.set(clips.collect());
+    let lines: Vec<_> = (1..=LINE_COUNT).map(|line| std::fs::read(folder.join(format!("voices/{line:02}.wav"))).ok().and_then(|file| read("voice", &file))).collect();
+    let silent = lines.iter().filter(|line| line.is_none()).count();
+    if silent > 0 {
+        warn(&format!("{silent} of Marlow's {LINE_COUNT} lines have no sound, they are subtitles only"));
+    }
+    let _ = LINES.set(lines);
 }
 
 fn start(sound: &mut Playing) {
@@ -104,6 +117,35 @@ pub fn stop(id: i32) -> bool {
 
 pub fn stop_all() {
     end(&mut playing().1);
+    hush();
+}
+
+/// Marlow says a line, instead of the one before. How long it is, in milliseconds; 0 if it has no sound.
+pub fn say(line: i32, [x, y, z]: [f32; 3], volume: f32) -> u32 {
+    hush();
+    let clip = usize::try_from(line - 1).ok().and_then(|at| LINES.get()?.get(at)?.as_ref());
+    let (Some(host), Some(clip)) = (host(), clip) else { return 0 };
+    if volume <= 0.0 {
+        return 0;
+    }
+    listener();
+    let voice = host.audio().spatial_play_at(&clip.samples, clip.rate, clip.channels, x, y, z, 2.0, HEARD_FROM, volume).unwrap_or(0);
+    *SPEAKS.lock().unwrap_or_else(|broken| broken.into_inner()) = voice;
+    if voice == 0 { 0 } else { (clip.samples.len() as u64 * 1000 / u64::from(clip.rate.max(1) * u32::from(clip.channels.max(1)))) as u32 }
+}
+
+/// He stops in the middle of it.
+pub fn hush() {
+    let voice = std::mem::take(&mut *SPEAKS.lock().unwrap_or_else(|broken| broken.into_inner()));
+    if let Some(host) = host().filter(|_| voice != 0) {
+        host.audio().spatial_stop_voice(voice);
+    }
+}
+
+/// Whether a voice of his still sounds, so that the camera has to be told.
+fn speaks(host: &Host) -> bool {
+    let voice = *SPEAKS.lock().unwrap_or_else(|broken| broken.into_inner());
+    voice != 0 && host.audio().spatial_is_playing(voice)
 }
 
 pub fn volume(id: i32, volume: f32) -> bool {
@@ -133,6 +175,10 @@ pub fn listen() {
         if !host.audio().spatial_is_playing(sound.voice) {
             start(sound);
         }
+    } else if let Some(host) = host()
+        && speaks(host)
+    {
+        listener();
     }
 }
 

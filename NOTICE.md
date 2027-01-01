@@ -7,5 +7,6 @@
   them are VI Interiors' work. This mod only knows where its tables and dressers stand, and reads the places its people walk over from your own copy.
 - Weapons are given through VISE's `_GIVE_ITEM_TO_PED` native (MIT, letilav0, https://github.com/letilav0/VISE), as its Luau cookbook describes.
 - The two alarm sounds were made for this mod (`tools/make_sounds.py`).
+- Marlow's voice was generated with ElevenLabs for this port: a ready-made voice from its library, no cloned one.
 
 This mod contains no files of the game.

@@ -125,6 +125,7 @@ fn settings(host: &Host) -> Vec<Setting> {
     all.extend(config.register_choice("glint", label, about, &strengths, 0, None, 0).map(|id| Setting { name: "glint", id, kind: Kind::Choice }));
     for (name, label, about, first, most, step) in [
         ("alarm_volume", "Alarm volume (%) / Lautstärke des Alarms (%)", "", 50, 100, 5),
+        ("marlow_volume", "Marlow's voice (%) / Marlows Stimme (%)", "0 leaves only the subtitle. / 0 lässt nur den Untertitel.", 80, 100, 5),
         ("empty_for_minutes", "Minutes until a home has loot again / Minuten bis es wieder Beute gibt", "336 is a week in the game. / 336 sind eine Woche im Spiel.", 336, 2016, 48),
     ] {
         all.extend(config.register_int(name, label, about, first, 0, most, step, None, 0).map(|id| Setting { name, id, kind: Kind::Number }));
@@ -385,6 +386,18 @@ unsafe extern "C" fn hi_line(at: *const Vector3) -> bool {
         }
         route::start(place(at))
     }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hi_speak(line: i32, at: *const Vector3) -> u32 {
+    // SAFETY: a place.
+    let (at, percent) = unsafe { (place(at), hi_setting(c"marlow_volume".as_ptr(), 80)) };
+    sound::say(line, at, percent as f32 / 100.0)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_hush() {
+    sound::hush();
 }
 
 #[unsafe(no_mangle)]

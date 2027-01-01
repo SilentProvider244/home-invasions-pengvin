@@ -1,4 +1,4 @@
-// What Marlow says when one meets him. Each line has its number for good: its sound is voices/NN.ogg, and without one there is only the subtitle.
+// What Marlow says when one meets him. Each line has its number for good: its sound is HomeInvasions/voices/NN.wav, and without one there is only the subtitle.
 // Here is what does not need the game.
 #pragma once
 #include <cstdint>

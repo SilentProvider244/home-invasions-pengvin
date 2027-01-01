@@ -1,5 +1,5 @@
 name = "Home Invasions"
-version = "0.6.0-pengvin.12"
+version = "0.6.0-pengvin.13"
 author = "CrumbleCode (original); SilentProvider244 (PengVIn port)"
 description = "Break into the homes of VI Interiors: loot, alarms, safes, dogs, and people who flee, hide, fight or call the police. Needs the mod VI Interiors. This is a port of Home Invasions for Windows."
 library = "libhome_invasions.so"

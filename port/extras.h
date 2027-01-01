@@ -65,6 +65,7 @@ void showWay(bool phone) {                        // the way that the player ask
     lead(false); lead(true); logf("job: the way to %.2f %.2f %.2f, %.0f m", at.x, at.y, at.z, far_);
     const errand::Way w = errand::way(carried, far_, hi_german()); say(w.screen.c_str()); if (phone) hi_told(w.text.c_str(), w.near_.c_str(), &at);
 }
+void lockWanted();
 void remindErrand() {                             // a save was loaded, or the game started, with a job still open
     if (g_errand.is == errand::Stage::None || !GetPrivateProfileIntW(L"", L"jobs", 0, L"")) return;
     g_remindAt = now() + 6000; lead(false); if (g_errand.is == errand::Stage::Carried) lead(true);   // the way to the door is shown by itself

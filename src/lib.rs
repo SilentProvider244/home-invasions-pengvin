@@ -390,7 +390,8 @@ unsafe extern "C" fn hi_line(at: *const Vector3) -> bool {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn hi_goal(words: *const c_char) -> bool {
     // SAFETY: a text.
-    phone::goal(unsafe { &text(words) })
+    let words = unsafe { text(words) };
+    phone::goal(&words)
 }
 
 #[unsafe(no_mangle)]

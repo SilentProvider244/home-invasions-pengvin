@@ -180,9 +180,48 @@ local function pay(dt: number)
         tell(if none then "refused" else "paid", w.n) -- never a second time
     end
 end
+-- { text }: the line of the game's missions. Silent in a mission of the game and in a scene; what still holds after it comes then.
+local goal = { want = "", shown = "", id = 0, misses = 0, look = 0.0, quiet = false }
+pcall(vise.events.on, "home_invasions:goal", function(d: any)
+    if type(d) == "table" and type(d.text) == "string" and #d.text < 200 then
+        goal.want = d.text
+    end
+end)
+local function yes(name: string): boolean
+    local fine, value = pcall(vise.native.call, name, "->b")
+    return fine and value == true
+end
+local function tell_goal(dt: number)
+    goal.look -= dt
+    if goal.look <= 0 then
+        goal.look = 0.5
+        goal.quiet = yes("VISE::_IS_MISSION_ACTIVE") or yes("ANIMSCENE::_IS_CUTSCENE_PLAYING") or yes("CAMERA::IS_SCREEN_FADED_OUT")
+    end
+    local want = if goal.quiet then "" else goal.want
+    if want == goal.shown or goal.misses >= 3 then
+        return
+    end
+    if goal.id ~= 0 then
+        pcall(vise.native.call, "VISE::_CLEAR_OBJECTIVE", "u32->b", goal.id) -- only if it is still ours: another one stays
+        goal.id = 0
+    end
+    if want ~= "" then
+        local words = buffer.create(#want + 1)
+        buffer.writestring(words, 0, want)
+        local fine, id = pcall(vise.native.call, "VISE::_SHOW_OBJECTIVE", "buf,i32->u32", words, 0)
+        if not fine or type(id) ~= "number" or id <= 0 then
+            goal.misses += 1
+            vise.log(LOG .. "the game took no goal: " .. tostring(id))
+            return
+        end
+        goal.id, goal.misses = id, 0
+    end
+    goal.shown = want
+end
 vise.on_tick(function(dt: number)
     look_for_face(dt)
     pay(dt)
+    tell_goal(dt)
     local d = asked
     if d == nil then
         return

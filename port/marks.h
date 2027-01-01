@@ -5,7 +5,7 @@
 
 #pragma GCC visibility push(hidden)
 extern "C" {
-uint32_t hi_mark(const Vector3* at, const char* name, bool led);      // 0: the game made none. led: the radar has it at its edge too
+uint32_t hi_mark(const Vector3* at, const char* name, int look);      // 0: the game made none. look: 0 a job, 1 a job that the player is led to, 2 a villa
 bool hi_line(const Vector3* at);                                      // a line to there on the map, instead of the one before; null: none. Whether the game had room for it
 int64_t hi_room();                                                    // how much cash still fits into the wallet; -1: not known
 bool hi_bank(int number, int amount);                                 // has it paid into the bank account, once; false: nobody is there for it

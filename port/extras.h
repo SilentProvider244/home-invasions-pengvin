@@ -167,6 +167,19 @@ void carried() {
     char text[160]; int lies = 0; for (const Pay& o : g_pay) lies += rules::kItem[o.item].worth;
     std::snprintf(text, sizeof text, both("Your money lies on the ground in front of you: %zu bundles, $%d.", "Dein Geld liegt vor dir auf dem Boden: %zu Bündel, %d $."), g_pay.size(), lies); say(text);
 }
+// The villas are on the map with a mark of their own, over the door that VI Interiors has there; but not while one is emptied, or has the mark of a job.
+void keepVillas() {
+    static std::vector<uint32_t> marks; static uint64_t at = 0;
+    if (GetTickCount64() < at) return;
+    at = GetTickCount64() + 3000; marks.resize(g_homes.size()); const bool on = GetPrivateProfileIntW(L"", L"villa_marks", 1, L"") != 0;
+    for (size_t i = 0; i < g_homes.size(); ++i) {
+        const Known& k = g_homes[i]; if (!isVilla(*k.home)) continue;
+        const bool job = g_mark && g_errand.is != errand::Stage::None && (g_errand.is == errand::Stage::Carried ? g_errand.to : g_errand.home) == k.home->name, want = on && !job && !g_book.empty(k.home->name);
+        if (marks[i] && !want) hi_unmark(marks[i]), marks[i] = 0;
+        if (!want || (marks[i] && hi_marked(marks[i]))) continue;
+        Vector3 p = where(&k); p.z = k.at[2]; marks[i] = hi_mark(&p, both("Villa: rich house", "Villa: reiche Beute"), 2);
+    }
+}
 void errands() {                                  // every look of the mod
     if (!g_errandRead) {
         g_errandRead = true; char text[256] = ""; if (FILE* f = _wfopen(errandFile().c_str(), L"r")) { if (!fgets(text, sizeof text, f)) text[0] = 0; fclose(f); }

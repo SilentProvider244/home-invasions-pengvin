@@ -128,6 +128,8 @@ fn settings(host: &Host) -> Vec<Setting> {
     ] {
         all.extend(config.register_int(name, label, about, first, 0, most, step, None, 0).map(|id| Setting { name, id, kind: Kind::Number }));
     }
+    let about = "A yellow house on the large map for each of the fourteen villas, and on the radar when you are near. Gone while there is nothing left in one. Not in the original. / Ein gelbes Haus auf der großen Karte für jede der vierzehn Villen, und auf dem Radar in der Nähe. Weg, solange dort nichts mehr zu holen ist.";
+    all.extend(config.register_bool("villa_marks", "Villas on the map / Villen auf der Karte", about, true, None, 0).map(|id| Setting { name: "villa_marks", id, kind: Kind::Switch }));
     let about = "Somebody wants a certain thing out of a certain home and pays for it at another door. Not in the original. / Jemand will etwas Bestimmtes aus einem bestimmten Haus und bezahlt dafür an einer anderen Tür. Gibt es im Original nicht.";
     all.extend(config.register_bool("jobs", "Break-in jobs / Einbruch-Aufträge", about, false, None, 0).map(|id| Setting { name: "jobs", id, kind: Kind::Switch }));
     let about = "The pink line on the map to a job, when you ask for the way. / Die pinke Linie auf der Karte zum Auftrag, wenn du nach dem Weg fragst.";
@@ -350,9 +352,9 @@ extern "C" fn hi_folder(which: i32) -> *const c_char {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hi_mark(at: *const Vector3, name: *const c_char, led: bool) -> u32 {
+unsafe extern "C" fn hi_mark(at: *const Vector3, name: *const c_char, look: i32) -> u32 {
     // SAFETY: a place and a text, on the script thread.
-    unsafe { marks::add(place(at), CStr::from_ptr(name), led) }
+    unsafe { marks::add(place(at), CStr::from_ptr(name), match look { 1 => marks::Look::Led, 2 => marks::Look::Villa, _ => marks::Look::Job }) }
 }
 
 /// How much cash still fits into the wallet; -1 if the game cannot be asked.

@@ -14,6 +14,10 @@ const OVERRIDE_COLOUR: u64 = 0xB812_2E32_2D15_FD34;
 const SET_BLIP_SCALE: u64 = 0x84D0_5DA8_2C78_BBE9;
 /// The pink of the game's own missions, by its name: for the mark and for the line to it.
 pub const COLOUR: u32 = 0x0490_DEB3;
+/// The yellow of the game's own colours, by its name.
+const YELLOW: u32 = hash(b"color_yellow");
+/// A house, as the game has it for homes of its own.
+const HOUSE: u32 = hash(b"blip_house");
 /// A little larger than the others, so that it covers the door that VI Interiors has at the same place.
 const SCALE: f32 = 1.3;
 const STYLE: u32 = hash(b"blip_style_objective");
@@ -60,11 +64,20 @@ unsafe extern "win64" fn no_words(_: *const Text, _: u32) -> *const c_char {
 
 static TEXT: [unsafe extern "win64" fn(*const Text, u32) -> *const c_char; 8] = [no_words, no_words, no_words, words, no_words, no_words, no_words, no_words];
 
+/// What a mark is for.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Look {
+    Job,
+    /// The player is led there: the radar has it at its edge too.
+    Led,
+    Villa,
+}
+
 /// Puts a mark on the map; 0 if the game does not. The radar shows it only when it is near, unless it is the one that the player is led to.
 ///
 /// # Safety
 /// On the script thread.
-pub unsafe fn add(at: [f32; 3], name: &CStr, led: bool) -> u32 {
+pub unsafe fn add(at: [f32; 3], name: &CStr, look: Look) -> u32 {
     let [x, y, z] = at.map(|value| u64::from(value.to_bits()));
     let text = Text { functions: &raw const TEXT, words: name.as_ptr() };
     let value = TextValue { unused: [0; 3], text: &raw const text };
@@ -73,10 +86,10 @@ pub unsafe fn add(at: [f32; 3], name: &CStr, led: bool) -> u32 {
         let mark = call(BLIP_ADD_FOR_COORDS, &[u64::from(STYLE), x | y << 32, z]).map_or(0, |made| made[0] as u32);
         if mark != 0 {
             call(BLIP_SET_TEXT, &[u64::from(mark), &raw const value as u64]);
-            call(SET_BLIP_SPRITE, &[u64::from(mark), u64::from(PICTURE), 0]);
-            call(OVERRIDE_COLOUR, &[u64::from(mark), 1, u64::from(COLOUR)]);
+            call(SET_BLIP_SPRITE, &[u64::from(mark), u64::from(if look == Look::Villa { HOUSE } else { PICTURE }), 0]);
+            call(OVERRIDE_COLOUR, &[u64::from(mark), 1, u64::from(if look == Look::Villa { YELLOW } else { COLOUR })]);
             call(SET_BLIP_SCALE, &[u64::from(mark), u64::from(SCALE.to_bits())]);
-            if !led {
+            if look != Look::Led {
                 call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(SHORT_RANGE)]);
             }
         }
@@ -109,6 +122,7 @@ mod tests {
 
     #[test]
     fn names_are_hashed_as_the_game_does() {
+        assert_eq!((YELLOW, HOUSE), (0x9608_5F9C, 0x9386_A142));
         assert_eq!((hash(b"blip_modifier_short_range"), hash(b"blip_style_safehouse")), (0x5252_1B55, 0xFA79_D23F));
     }
 

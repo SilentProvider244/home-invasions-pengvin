@@ -79,11 +79,12 @@ bool hi_line(const Vector3* at) { if (!at) return lined = false; line = *at; ++d
 static int64_t room_ = -1; static int bankSays = 0, asked_ = 0, askedFor = 0;
 int64_t hi_room() { return room_; } bool hi_bank(int n, int a) { if (!phone) return false; asked_ = n; askedFor = a; return true; } int hi_banked(int n) { return n == asked_ ? bankSays : 0; }
 static bool atEdge = false;
-uint32_t hi_mark(const Vector3* at, const char* n, bool led) { const std::string s = n; atEdge = led; marks[++lastMark] = {*at, n, s == "Job: hand it over" || s == "Auftrag: abgeben"}; if (!marks[lastMark].isFar) CHECK(s == (german ? "Einbruch-Auftrag" : "Break-in job")); return lastMark; }
+static std::map<uint32_t, std::string> villas;
+uint32_t hi_mark(const Vector3* at, const char* n, int led) { if (led == 2) { CHECK(std::string(n) == (german ? "Villa: reiche Beute" : "Villa: rich house")); villas[++lastMark] = n; return lastMark; } const std::string s = n; atEdge = led; marks[++lastMark] = {*at, n, s == "Job: hand it over" || s == "Auftrag: abgeben"}; if (!marks[lastMark].isFar) CHECK(s == (german ? "Einbruch-Auftrag" : "Break-in job")); return lastMark; }
 int hi_way() { const bool w = wants_way; wants_way = false; return w ? 2 : 0; }
 void hi_told(const char* t, const char* n, const Vector3* at) { CHECK(strlen(t) <= 240 && (!n) == (!at)); told_way = t; }
 bool hi_letter(const char* t, int replies, bool again) { if (t) { CHECK(strlen(t) <= 240); if (phone) letters.push_back({t, replies, again}); } return phone; }
-bool hi_marked(uint32_t m) { return marks.count(m); } void hi_unmark(uint32_t m) { marks.erase(m); } const char* hi_test() { return getenv("TEST_JOB") ? getenv("TEST_JOB") : ""; } bool hi_asked() { const bool a = asks; asks = false; return a; }
+bool hi_marked(uint32_t m) { return marks.count(m) || villas.count(m); } void hi_unmark(uint32_t m) { marks.erase(m); villas.erase(m); } const char* hi_test() { return getenv("TEST_JOB") ? getenv("TEST_JOB") : ""; } bool hi_asked() { const bool a = asks; asks = false; return a; }
 }
 static bool logged(const char* what) { for (const std::string& l : lines) if (l.find(what) != std::string::npos) return true; return false; }
 static bool heard(const char* what) { for (const std::string& l : said) if (l.find(what) != std::string::npos) return true; return false; }
@@ -142,6 +143,7 @@ static bool play() {                                // true: all is done
     case 2: case 8:                                 // outside, then in
         if (t < 2000) return false;
         for (int i = 0; i < count(); ++i) if (home == kHomes[i].name) inside = i;
+        if (getenv("FILES")) CHECK(villas.size() == 13);       // all but the one of the job
         px += 2.5f; if (!logged("job: it lies at")) return px -= 2.5f, false;
         next(step == 2 ? 3 : 9); return false;
     case 3: case 9: {                               // to the thing, whichever of them it is

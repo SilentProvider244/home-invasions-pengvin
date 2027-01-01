@@ -26,6 +26,7 @@ bool g_led = false; uint64_t g_lineAt = 0;
 void lead(bool on) { if (!on) hi_line(nullptr); if (g_led != on) unmark(); g_led = on; g_lineAt = 0; }
 void keepLine() {                                 // every look of the mod, with a job open
     if (!g_led) return;
+    if (!GetPrivateProfileIntW(L"", L"job_line", 1, L"")) { if (hi_lined()) hi_line(nullptr); return; }
     const Known* k = homeNamed(g_errand.is == errand::Stage::Carried ? g_errand.to : g_errand.home); if (!k) return lead(false);
     const Vector3 at = doorOf(*k), p = where(me());
     if (std::hypot(at.x - p.x, at.y - p.y) < 20.f || g_vi.PlayerInterior() == k->vi) { lead(false); logf("job: there, the line is gone"); return; }

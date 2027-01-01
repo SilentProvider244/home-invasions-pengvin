@@ -16,7 +16,7 @@ namespace std::chrono { struct world_clock { using duration = nanoseconds; using
 extern "C" void hi_frame();
 #define CHECK(x) do { if (!(x)) { std::printf("world.cpp:%d: %s (step %d)\n", __LINE__, #x, step); std::exit(1); } } while (0)
 
-static int step = 0; static long long stepAt = 0;
+static bool glinted = false; static int step = 0; static long long stepAt = 0;
 static float px, py, pz; static int inside = -1, wanted = 0; static bool dead = false, press = false, asks = false, german = false;
 struct Ent { float x, y, z; uint64_t model; }; static std::map<uint64_t, Ent> ents; static uint64_t last = 100;
 static std::string log_, button, folder; static std::vector<std::string> lines, said;
@@ -68,7 +68,7 @@ void* hi_interiors(const char* n) {
     const auto i = all.find(n); return i == all.end() ? nullptr : i->second; }
 const char* hi_folder(int which) { return which ? "/nowhere" : folder.c_str(); }
 bool hi_german() { return german; }
-void hi_log(const char* l) { lines.push_back(l); if (getenv("SHOW")) std::printf("  %s\n", l); }
+void hi_log(const char* l) { lines.push_back(l); if (strstr(l, "glint: light on")) glinted = true; if (getenv("SHOW")) std::printf("  %s\n", l); }
 uint32_t hi_mark(const Vector3* at, const char* n, bool isFar) { marks[++lastMark] = {*at, n, isFar}; return lastMark; }
 bool hi_marked(uint32_t m) { return marks.count(m); } void hi_unmark(uint32_t m) { marks.erase(m); } bool hi_asked() { const bool a = asks; asks = false; return a; }
 }
@@ -99,7 +99,7 @@ static bool play() {                                // true: all is done
     case 4: case 10:
         if (!logged("job: taken")) { CHECK(t < 2000); return false; }
         if (marks.empty() || !marks.begin()->second.isFar) return false;
-        CHECK(marks.size() == 1 && ents.size() == before_ - 1 && button.empty() && heard(german ? "Bring es zu der Tür" : "Bring it to the door")); if (step == 4) CHECK(lights >= 0);
+        CHECK(marks.size() == 1 && ents.size() == before_ - 1 && button.empty() && heard(german ? "Bring es zu der Tür" : "Bring it to the door")); CHECK(glinted);
         if (step == 10) { dead = true; next(11); return false; }
         { const Vector3 a = marks.begin()->second.at; inside = -1; wanted = 2; stand(a.x - 1.5f, a.y, a.z); } next(); return false;
     case 5:                                         // not with the police behind
@@ -109,7 +109,10 @@ static bool play() {                                // true: all is done
         if (t < 1500) return false;
         CHECK(logged("job: done") && marks.empty() && heard("Your money lies by the door") && lights > 20 && ents.size() >= 3);
         for (const auto& [id, e] : ents) CHECK(std::hypot(e.x - px, e.y - py) < 1.6f && std::fabs(e.z - (pz - 1)) < .2f);
-        german = true; asks = true; stand(px + 700, py, pz - 1); next(); return false;
+        ents.erase(ents.begin()); next(13); return false;
+    case 13:                                        // one bundle is picked up
+        if (t < 500) return false;
+        CHECK(logged("job: money picked up") && logged(", 1 of ")); german = true; asks = true; stand(px + 700, py, pz - 1); next(7); return false;
     case 11:                                        // dead with it: gone, and nothing stays behind
         if (t < 500) return false;
         CHECK(logged("job: lost") && heard("Auftrag ist geplatzt") && marks.empty()); dead = false; next(); return false;

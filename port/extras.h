@@ -4,7 +4,7 @@ constexpr int kWanted = 1002;                     // whose button: that of the t
 errand::Errand g_errand; double g_errandNext = errand::kFirst; bool g_errandRead = false;
 Object g_wantedProp; const Known* g_wantedIn = nullptr; Vector3 g_wantedAt; int g_wantedTries = 0; uint64_t g_wantedTryAt = 0;
 uint32_t g_mark = 0; bool g_hot = false;
-struct Pay { Object prop; int item; }; std::vector<Pay> g_pay; uint64_t g_payAt = 0; Vector3 g_paySpot;
+struct Pay { Object prop; int item; bool had = false; }; std::vector<Pay> g_pay; uint64_t g_payAt = 0; Vector3 g_paySpot;
 
 std::wstring errandFile() { return g_dir + L"\\HomeInvasions.job"; }
 void keepErrand() { if (FILE* f = _wfopen(errandFile().c_str(), L"w")) fputs(g_errand.text().c_str(), f), fclose(f); }
@@ -92,6 +92,10 @@ void errands() {                                  // every look of the mod
         g_errandNext = g_book.minutes + errand::kFirst;
     }
     if (!g_pay.empty() && (now() - g_payAt > 600000 || apart(where(me()), g_paySpot) > 120.f)) { for (Pay& o : g_pay) if (exists(o.prop)) remove(o.prop); g_pay.clear(); }   // not left behind for ever
+    for (Pay& o : g_pay) if (!o.had && !exists(o.prop) && apart(where(me()), g_paySpot) < 6.f) {
+        o.had = true; int had = 0; for (const Pay& all : g_pay) had += all.had;
+        logf("job: money picked up, %s, %d of %zu", rules::kItem[o.item].name, had, g_pay.size());
+    }
     const bool asked = hi_asked();
     if (!GetPrivateProfileIntW(L"", L"jobs", 0, L"")) { if (g_errand.is != errand::Stage::None) endErrand(errand::kFirst); return; }
     if (asked && g_errand.is == errand::Stage::Carried) say(both("You still have something to bring. It is marked on your map.", "Du musst noch etwas abliefern. Die Tür ist auf der Karte markiert."));
@@ -120,6 +124,8 @@ void seeLoot() {                                  // every look of the mod: what
     };
     if (g_v && g_v->inside) { for (const Thing& t : g_v->things) see(t.taken ? Object{} : t.prop, t.item); if (g_wantedIn == g_v->k) see(g_wantedProp, rules::Jewels); }
     for (const Pay& o : g_pay) see(o.prop, o.item);
+    static uint64_t told = 0;                     // once for every home: for the log
+    if (!g_lights.empty() && g_v && g_v->inside && told != g_v->began) told = g_v->began, logf("glint: light on %zu things in %s", g_lights.size(), g_v->k->home->name);
 }
 void drawFrame() {                                // every frame: a light lasts for one
     if (g_lights.empty()) return;

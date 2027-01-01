@@ -16,6 +16,9 @@ const CHANGES: &[(&str, &str)] = &[
     // How much lies in a home is a setting here.
     ("#include \"rules.h\"\n", "#include \"rules.h\"\n#include \"loot.h\"\n#include \"glint.h\"\n#include \"errand.h\"\n#include \"marks.h\"\n"),
     ("for (int item : rules::stock(v.k->home->kind, d)) {", "for (int item : loot::stock(v.k->home->kind, d, loot::Much(GetPrivateProfileIntW(L\"\", L\"loot\", 0, L\"\")))) {"),
+    // It lies on the furniture, not above it.
+    ("void stock(Visit& v) {\n", "void settle(Object& o, float on);\nvoid stock(Visit& v) {\n"),
+    ("p.z + .05f, d.roll() * 6.28f)) logf(", "p.z + .05f, d.roll() * 6.28f)) settle(v.things.back().prop, p.z), logf("),
     // What lies there can be lit up: port/extras.h.
     ("void script() {\n    for (int tries", "#include \"extras.h\"\n\nvoid script() {\n    for (int tries"),
     ("        whoIsOut();\n        tick(seconds);\n    }\n}\n}  // namespace\n", "        whoIsOut();\n        tick(seconds);\n        errands();\n        seeLoot();\n    }\n}\n}  // namespace\n\nextern \"C\" void hi_frame() { drawFrame(); }\n"),

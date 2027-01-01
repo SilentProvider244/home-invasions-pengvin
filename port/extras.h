@@ -1,4 +1,11 @@
 // This port's additions to the author's script. Included in the middle of it, in its namespace, before script().
+// A thing is made a little above what it lies on, and stays there: down to it, by the lowest point of its model.
+void settle(Object& o, float on) {
+    alignas(16) Vector3 low, high; vh::invoke<void>(0x2FAB58182347222Aull, vh::invoke<uint64_t>(0x6DEF2C9A2589560Cull, o), reinterpret_cast<uint64_t>(&low), reinterpret_cast<uint64_t>(&high));
+    if (!(low.z > -.3f && low.z <= .02f && high.z > low.z && high.z < .5f)) return;   // not told: it stays where it is
+    Vector3 at = where(o); at.z = on - low.z + .004f; ENTITY::SET_ENTITY_COORDS_NO_OFFSET(o, at, FALSE, FALSE, FALSE, 0.f);
+}
+
 // ---- Jobs: port/errand.h has the rules.
 constexpr int kWanted = 1002;                     // whose button: that of the thing somebody wants
 errand::Errand g_errand; double g_errandNext = errand::kFirst; bool g_errandRead = false;
@@ -51,7 +58,7 @@ void putWanted(Visit& v) {                        // somewhere in the home, besi
         if (taken || !felt(p)) continue;
         Vector3 at = where(me()); at.x = p.x; at.y = p.y; at.z = p.z + .02f; Object o{};
         if (!spawnObject(modelKey(errand::kThings[g_errand.thing].model), at, &o) || !exists(o)) { logf("job: the thing was not made"); continue; }
-        ENTITY::SET_ENTITY_HEADING(o, d.roll() * 6.28f); g_wantedProp = o; g_wantedIn = v.k; g_wantedAt = at; logf("job: it lies at %.2f %.2f %.2f", at.x, at.y, at.z); return;
+        ENTITY::SET_ENTITY_HEADING(o, d.roll() * 6.28f); settle(o, p.z); g_wantedProp = o; g_wantedIn = v.k; g_wantedAt = at; logf("job: it lies at %.2f %.2f %.2f", at.x, at.y, at.z); return;
     }
     if (++g_wantedTries < 6) return;
     logf("job: no room for it"); say(both("What they want is not here. The job is off.", "Was gesucht wird, ist nicht hier. Der Auftrag ist geplatzt.")); endErrand(errand::kAgain);
@@ -81,7 +88,7 @@ void layPay(const Known& to) {
         const errand::Spot s = errand::before(door.x, door.y, 2 * door.x - p.x, 2 * door.y - p.y, int(i), int(money.size())); Vector3 at = p; at.x = s.x; at.y = s.y; at.z = p.z - 1.f; float z = 0;
         if (under(s.x, s.y, p.z + .3f, p.z - 2.f, z, nullptr)) at.z = z;
         at.z += .05f; Object o{};
-        if (spawnObject(modelKey(rules::kItem[money[i]].model), at, &o) && exists(o)) ENTITY::SET_ENTITY_HEADING(o, d.roll() * 6.28f), g_pay.push_back({o, money[i]});
+        if (spawnObject(modelKey(rules::kItem[money[i]].model), at, &o) && exists(o)) ENTITY::SET_ENTITY_HEADING(o, d.roll() * 6.28f), settle(o, at.z - .05f), g_pay.push_back({o, money[i]});
     }
     g_payAt = now(); g_paySpot = door; logf("job: done, %zu of %zu bundles at %.2f %.2f %.2f, $%d", g_pay.size(), money.size(), door.x, door.y, door.z, rules::worthOf(money));
 }
@@ -101,7 +108,7 @@ void errands() {                                  // every look of the mod
         g_errand = errand::Errand::read(text); if (g_errand.is != errand::Stage::None && (!homeNamed(g_errand.home) || !homeNamed(g_errand.to))) g_errand = {};
         g_errandNext = g_book.minutes + errand::kFirst;
         char home[64] = "", to[64] = "";
-        if (sscanf(hi_test(), "%63s %63s", home, to) == 2) g_test = {true, home, to}, g_errand = {}, g_errandNext = g_book.minutes + .4, logf("test: a job from %s to %s", home, to);
+        if (sscanf(hi_test(), "%63s %63s", home, to) == 2) g_test = {true, home, to}, g_errand = {}, g_errandNext = g_book.minutes + .1, logf("test: a job from %s to %s", home, to);
     }
     if (!g_pay.empty() && (now() - g_payAt > 600000 || apart(where(me()), g_paySpot) > 120.f)) { for (Pay& o : g_pay) if (exists(o.prop)) remove(o.prop); g_pay.clear(); }   // not left behind for ever
     for (Pay& o : g_pay) if (!o.had && !exists(o.prop) && apart(where(me()), g_paySpot) < 6.f) {

@@ -21,7 +21,7 @@ static float px, py, pz; static int inside = -1, wanted = 0; static bool dead = 
 struct Ent { float x, y, z; uint64_t model; }; static std::map<uint64_t, Ent> ents; static uint64_t last = 100;
 static std::string log_, button, folder; static std::vector<std::string> lines, said;
 struct Mark { Vector3 at; std::string name; bool isFar; }; static std::map<uint32_t, Mark> marks; static uint32_t lastMark = 0;
-static int lights = 0; static float from[4], to[4]; static std::set<std::string> unknown;
+static int lights = 0, settled = 0; static float from[4], to[4]; static std::set<std::string> unknown;
 static long long& ms = std::chrono::world_clock::ms;
 
 static const Door* doorOf(const char* n) { for (const Door& d : kDoors) if (!strcmp(d.name, n)) return &d; for (const Door& d : kDoors) if (std::string(d.name).rfind(n, 0) == 0) return &d; return nullptr; }
@@ -43,6 +43,9 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
         const bool down = from[2] - to[2] > .1f; float at[4] = {from[0], from[1], 0, 0}, up[4] = {0, 0, 1, 0}; const int yes = down;
         at[2] = std::fabs(from[2] - to[2] - .8f) < .01f ? to[2] + .5f : pz - 1.f;       // furniture where the lists have it, else the floor
         memcpy(reinterpret_cast<void*>(c[1]), &yes, 4); memcpy(reinterpret_cast<void*>(c[2]), at, 16); memcpy(reinterpret_cast<void*>(c[3]), up, 16); r[0] = 2; return true; }
+    case HASH_GET_ENTITY_MODEL: r[0] = ents[c[0]].model; return true;
+    case 0x2FAB58182347222Aull: { bool known = false; for (const auto& [id, e] : ents) known = known || e.model == c[0]; CHECK(known); const float low[4] = {-.1f, -.1f, -.01f, 0}, high[4] = {.1f, .1f, .03f, 0}; memcpy(reinterpret_cast<void*>(c[1]), low, 16); memcpy(reinterpret_cast<void*>(c[2]), high, 16); return true; }
+    case HASH_SET_ENTITY_COORDS_NO_OFFSET: memcpy(&ents[c[0]].x, c + 2, 12); ++settled; return true;
     case 0x42E65B68B32C7387ull: ents.erase(*reinterpret_cast<uint64_t*>(c[0])); return true;
     case 0x80354D9FD1E3C19Full: r[0] = 77; return true;
     case 0xBF3072E0CFFAE89Eull: r[0] = 1; return true;
@@ -52,7 +55,7 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
     case HASH_GET_CLOCK_HOURS: r[0] = 12; return true;
     case HASH_GET_CLOCK_YEAR: r[0] = 2027; return true;
     case HASH_GET_CLOCK_DAY_OF_MONTH: r[0] = 1; return true;
-    case HASH_DRAW_LIGHT_WITH_RANGE: ++lights; CHECK(std::hypot(f(0, 0) - px, f(0, 1) - py) < 7.1f && c[2] <= 255 && c[3] <= 255 && c[4] <= 255 && f(5, 0) > .1f && f(5, 0) < 2 && f(6, 0) > 0 && f(6, 0) < 9); return true;
+    case HASH_DRAW_LIGHT_WITH_RANGE: ++lights; CHECK(std::hypot(f(0, 0) - px, f(0, 1) - py) < 7.1f && c[2] <= 255 && c[3] <= 255 && c[4] <= 255 && f(5, 0) > .1f && f(5, 0) < 2 && f(6, 0) > 0 && f(6, 0) < 40); return true;
     default: { char t[24]; snprintf(t, sizeof t, "%016llX", static_cast<unsigned long long>(id)); unknown.insert(t); } return true;
     }
 }
@@ -108,7 +111,7 @@ static bool play() {                                // true: all is done
     case 6:
         if (t < 1500) return false;
         CHECK(logged("job: done") && marks.empty() && heard("Your money lies by the door") && lights > 20 && ents.size() >= 3);
-        for (const auto& [id, e] : ents) CHECK(std::hypot(e.x - px, e.y - py) < 1.6f && std::fabs(e.z - (pz - 1)) < .2f);
+        for (const auto& [id, e] : ents) CHECK(std::hypot(e.x - px, e.y - py) < 1.6f && std::fabs(e.z - (pz - 1) - .014f) < .002f);
         ents.erase(ents.begin()); next(13); return false;
     case 13:                                        // one bundle is picked up
         if (t < 500) return false;

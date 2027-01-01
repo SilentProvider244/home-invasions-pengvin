@@ -23,7 +23,7 @@ static std::string log_, button, folder; static std::vector<std::string> lines, 
 struct Mark { Vector3 at; std::string name; bool isFar; }; static std::map<uint32_t, Mark> marks; static uint32_t lastMark = 0;
 static int lights = 0, settled = 0; static float from[4], to[4]; static std::set<std::string> unknown;
 static long long& ms = std::chrono::world_clock::ms;
-struct Written { std::string text; int replies; bool again; }; static std::vector<Written> letters; static bool phone = false, wants_way = false; static float way[3]; static int ways = 0;
+struct Written { std::string text; int replies; bool again; }; static std::vector<Written> letters; static bool phone = false, wants_way = false; static Vector3 line; static bool lined = false; static int drawn = 0; static std::string told_way;
 static bool wrote(const char* what, int replies) { for (const Written& l : letters) if (l.text.find(what) != std::string::npos && l.replies == replies) return true; return false; }
 
 static const Door* doorOf(const char* n) { for (const Door& d : kDoors) if (!strcmp(d.name, n)) return &d; for (const Door& d : kDoors) if (std::string(d.name).rfind(n, 0) == 0) return &d; return nullptr; }
@@ -45,7 +45,7 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
         const bool down = from[2] - to[2] > .1f; float at[4] = {from[0], from[1], 0, 0}, up[4] = {0, 0, 1, 0}; const int yes = down;
         at[2] = std::fabs(from[2] - to[2] - .8f) < .01f ? to[2] + .5f : pz - 1.f;       // furniture where the lists have it, else the floor
         memcpy(reinterpret_cast<void*>(c[1]), &yes, 4); memcpy(reinterpret_cast<void*>(c[2]), at, 16); memcpy(reinterpret_cast<void*>(c[3]), up, 16); r[0] = 2; return true; }
-    case 0x43D5F41AED047FF0ull: for (int i = 0; i < 3; ++i) way[i] = f(i, 0); CHECK(c[3] == 0); ++ways; return true;
+    case 0x43D5F41AED047FF0ull: CHECK(!"the waypoint is the player's"); return true;
     case HASH_GET_ENTITY_MODEL: r[0] = ents[c[0]].model; return true;
     case 0x2FAB58182347222Aull: { bool known = false; for (const auto& [id, e] : ents) known = known || e.model == c[0]; CHECK(known); const float low[4] = {-.1f, -.1f, -.01f, 0}, high[4] = {.1f, .1f, .03f, 0}; memcpy(reinterpret_cast<void*>(c[1]), low, 16); memcpy(reinterpret_cast<void*>(c[2]), high, 16); return true; }
     case HASH_SET_ENTITY_COORDS_NO_OFFSET: memcpy(&ents[c[0]].x, c + 2, 12); ++settled; return true;
@@ -75,8 +75,11 @@ void* hi_interiors(const char* n) {
 const char* hi_folder(int which) { return which ? "/nowhere" : folder.c_str(); }
 bool hi_german() { return german; }
 void hi_log(const char* l) { lines.push_back(l); if (strstr(l, "glint: light on")) glinted = true; if (getenv("SHOW")) std::printf("  %s\n", l); }
-uint32_t hi_mark(const Vector3* at, const char* n) { const std::string s = n; marks[++lastMark] = {*at, n, s == "Job: hand it over" || s == "Auftrag: abgeben"}; if (!marks[lastMark].isFar) CHECK(s == (german ? "Einbruch-Auftrag" : "Break-in job")); return lastMark; }
-bool hi_way() { const bool w = wants_way; wants_way = false; return w; }
+bool hi_line(const Vector3* at) { if (!at) return lined = false; line = *at; ++drawn; return lined = true; } bool hi_lined() { return lined; }
+static bool atEdge = false;
+uint32_t hi_mark(const Vector3* at, const char* n, bool led) { const std::string s = n; atEdge = led; marks[++lastMark] = {*at, n, s == "Job: hand it over" || s == "Auftrag: abgeben"}; if (!marks[lastMark].isFar) CHECK(s == (german ? "Einbruch-Auftrag" : "Break-in job")); return lastMark; }
+int hi_way() { const bool w = wants_way; wants_way = false; return w ? 2 : 0; }
+void hi_told(const char* t, const char* n, const Vector3* at) { CHECK(strlen(t) <= 240 && (!n) == (!at)); told_way = t; }
 bool hi_letter(const char* t, int replies, bool again) { if (t) { CHECK(strlen(t) <= 240); if (phone) letters.push_back({t, replies, again}); } return phone; }
 bool hi_marked(uint32_t m) { return marks.count(m); } void hi_unmark(uint32_t m) { marks.erase(m); } const char* hi_test() { return getenv("TEST_JOB") ? getenv("TEST_JOB") : ""; } bool hi_asked() { const bool a = asks; asks = false; return a; }
 }
@@ -96,18 +99,19 @@ static bool resume() {
         CHECK(marks.size() == 1 && !marks.begin()->second.isFar && said.size() == 1 && heard(open) && letters.size() == size_t(phone));
         if (phone) CHECK(letters[0].again && letters[0].replies == 2 && letters[0].text.find("video camera") != std::string::npos);
         wants_way = true; next(); return false;
-    case 2: { if (t < 500) return false; const Vector3 a = marks.begin()->second.at; CHECK(ways == 1 && said.empty() && way[0] == a.x && way[1] == a.y); ms += 5000; px += 300; next(); return false; }
-    case 3: if (t < 9000) return false; CHECK(logged("a save was loaded") && said.size() == 1 && heard(open) && letters.empty() && marks.size() == 1); asks = true; next(); return false;
+    case 2: { if (t < 2500) return false; const Vector3 a = marks.begin()->second.at; CHECK(drawn == 1 && lined && atEdge && said.size() == 1 && heard("Way marked, about ") && told_way.find("It's marked. The home is about ") == 0 && std::hypot(line.x - a.x, line.y - a.y) < 30); lined = false; ms += 5000; px += 300; next(); return false; }
+    case 3: if (t < 9000) return false; CHECK(logged("a save was loaded") && said.size() == 1 && heard(open) && letters.empty() && marks.size() == 1 && !lined && !atEdge); asks = true; next(); return false;
     case 4: if (t < 2500) return false; CHECK(marks.size() == 1 && (phone ? said.empty() && wrote("Somebody wants ", 2) && !letters[0].again : heard("A job: somebody wants"))); asked = 1; return asked;
     }
     return false;
 }
 static bool play() {                                // true: all is done
-    const long long t = ms - stepAt; CHECK(t < 20 * 60000);
+    const long long t = ms - stepAt; CHECK(t < 20 * 60000); static int lineFrom = 0;
     switch (step) {
     case 0: { const Door* d = doorOf("int_home_ss_20_house_07"); stand(d->x - 600, d->y, d->z); next(); return false; }
     case 1: case 7:                                 // the first comes by itself, the later ones when asked
         if (marks.empty()) return false;
+        CHECK(!lined && !atEdge); lineFrom = drawn;       // only who asks is shown the way to the home
         if (step == 1) CHECK(getenv("TEST_JOB") ? t < 40000 : t > 3.5 * 60000 && t < 6 * 60000);
         CHECK(marks.size() == 1 && !marks.begin()->second.isFar && (phone ? said.empty() && wrote(german ? "Jemand will " : "Somebody wants ", 2) : heard(german ? "Ein Auftrag: Jemand will" : "A job: somebody wants")));
         for (const std::string& l : lines) { char m[64], a[64], b[64]; if (sscanf(l.c_str(), "job: %63s from %63s to %63s", m, a, b) == 3) home = a, target = b; }
@@ -124,15 +128,16 @@ static bool play() {                                // true: all is done
     case 4: case 10:
         if (!logged("job: taken")) { CHECK(t < (getenv("TEST_JOB") ? 22000 : 2000)); return false; }
         if (marks.empty() || !marks.begin()->second.isFar) return false;
-        CHECK(marks.size() == 1 && ents.size() == before_ - 1 && button.empty() && (phone ? wrote(german ? " zu der Tür, die jetzt" : "Good. Bring it to the door", 1) : heard(german ? " zu der Tür, die auf der Karte" : "Bring it to the door"))); CHECK(glinted);
+        CHECK(lined && atEdge && drawn == lineFrom + 1 && line.x == marks.begin()->second.at.x);   // to the door by itself
+        CHECK(marks.size() == 1 && ents.size() == before_ - 1 && button.empty() && (phone ? wrote(german ? "Gut. Folge der pinken Linie" : "Good. Follow the pink line", 1) : heard(german ? " zu der Tür, die auf der Karte" : "Bring it to the door"))); CHECK(glinted);
         if (step == 10) { dead = true; next(11); return false; }
         { const Vector3 a = marks.begin()->second.at; inside = -1; wanted = 2; stand(a.x - 1.5f, a.y, a.z); } next(); return false;
     case 5:                                         // not with the police behind
         if (t < 3000) return false;
-        CHECK(!logged("job: done") && said.size() >= 1 && heard("police")); { int n = 0; for (const std::string& s : said) n += s.find("police") != std::string::npos; CHECK(n == 1); } wanted = 0; next(); return false;
+        CHECK(!lined && logged("the line is gone") && !logged("job: done") && said.size() >= 1 && heard("police")); { int n = 0; for (const std::string& s : said) n += s.find("police") != std::string::npos; CHECK(n == 1); } wanted = 0; next(); return false;
     case 6:
         if (t < 1500) return false;
-        CHECK(logged("job: done") && marks.empty() && (phone ? wrote("Got it. Your money", 0) : heard("Your money lies by the door")) && lights > 20 && ents.size() >= 3);
+        CHECK(logged("job: done") && marks.empty() && (phone ? wrote("Got it. Your money", 0) && heard("Your money lies on the ground in front of you: ") : heard("Your money lies by the door")) && lights > 20 && ents.size() >= 3);
         for (const auto& [id, e] : ents) CHECK(std::hypot(e.x - px, e.y - py) < 1.6f && std::fabs(e.z - (pz - 1) - .014f) < .002f);
         ents.erase(ents.begin()); next(13); return false;
     case 13:                                        // one bundle is picked up
@@ -140,7 +145,7 @@ static bool play() {                                // true: all is done
         CHECK(logged("job: money picked up") && logged(", 1 of ")); german = true; asks = true; stand(px + 700, py, pz - 1); next(7); return false;
     case 11:                                        // dead with it: gone, and nothing stays behind
         if (t < 500) return false;
-        CHECK(logged("job: lost") && (phone ? wrote("verloren? Dann gibt es auch kein Geld", 0) : heard("Auftrag ist geplatzt")) && marks.empty()); dead = false; next(); return false;
+        CHECK(logged("job: lost") && (phone ? wrote("verloren? Dann gibt es auch kein Geld", 0) : heard("Auftrag ist geplatzt")) && marks.empty() && !lined); dead = false; next(); return false;
     case 12: if (t < 3000) return false; CHECK(marks.empty()); for (const auto& [id, e] : ents) CHECK(std::hypot(e.x - px, e.y - py) < 90); return true;
     }
     return false;

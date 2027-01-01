@@ -36,12 +36,23 @@ inline std::string letter(Letter which, int thing, bool german) {
     switch (which) {
     case Letter::New: return german ? "Jemand will " + std::string(t.german) + ". " + it + " liegt in einem Haus in deiner Nähe, auf der großen Karte heißt es \"Einbruch-Auftrag\". Hol " + him + " und bring " + him + " mir."
                                     : "Somebody wants " + std::string(t.english) + ". It is in a home near you, marked \"Break-in job\" on the big map. Get it and bring it to me.";
-    case Letter::Taken: return german ? "Gut. Bring " + him + " zu der Tür, die jetzt auf der Karte steht. Zu Fuß und ohne Polizei. Dort liegt dein Geld." : "Good. Bring it to the door that is on your map now. On foot, and without police. Your money lies there.";
+    case Letter::Taken: return german ? "Gut. Folge der pinken Linie und bring " + him + " zu der Tür an ihrem Ende. Steig dort aus, und keine Polizei. Dann liegt da dein Geld." : "Good. Follow the pink line and bring it to the door at its end. Get out there, and no police. Then your money lies there.";
     case Letter::Done: return german ? "Hab " + him + ". Dein Geld liegt an der Tür. Ich melde mich wieder." : "Got it. Your money lies by the door. I'll be in touch.";
     case Letter::Late: return german ? "Hat sich erledigt, die Sache war zu alt. Ich melde mich, wenn es was Neues gibt." : "Forget it, that took too long. I'll write when there is something new.";
     case Letter::Lost: return german ? "Du hast " + him + " verloren? Dann gibt es auch kein Geld. Nächstes Mal." : "You lost it? Then there is no money either. Next time.";
     }
     return {};
+}
+// What the player hears who asked for the way: on the phone, and in short on the screen. The script on the phone puts the street's name in, if there is one.
+struct Way { std::string text, near_, screen; };
+inline Way way(bool carried, float metres, bool german) {
+    char far_[32]; const int tens = int(metres / 10.f + .5f) * 10;
+    if (tens >= 1000) std::snprintf(far_, sizeof far_, german ? "%d,%d km" : "%d.%d km", (tens + 50) / 1000, (tens + 50) % 1000 / 100); else std::snprintf(far_, sizeof far_, "%d m", tens < 50 ? 50 : tens);
+    const std::string about = german ? std::string(tens < 50 ? "keine " : "etwa ") + far_ : std::string(tens < 50 ? "less than " : "about ") + far_;
+    const std::string start = german ? std::string("Ist markiert. ") + (carried ? "Die Tür" : "Das Haus") + " ist " + about + " weg" : std::string("It's marked. The ") + (carried ? "door" : "home") + " is " + about + " away";
+    const std::string end = german ? ". Folge der pinken Linie auf dem Radar bis zum Schlüssel." : ". Follow the pink line on the radar to the key.";
+    return {start + end, start + (german ? ", Nähe {street}" : ", near {street}") + end,
+            german ? "Weg markiert, " + about + ". Folge der pinken Linie auf dem Radar bis zum Schlüssel." : "Way marked, " + about + ". Follow the pink line on the radar to the key."};
 }
 inline int worth(Kind k) { return k == Kind::Rich ? 1100 : k == Kind::Shady ? 800 : k == Kind::Remote ? 450 : 500; }
 // The money, as the game's own bundles.
@@ -56,11 +67,12 @@ inline std::vector<int> pay(Kind k, rules::Dice& d) {
 inline bool fitsHome(float metres) { return metres > 250.f && metres < 2500.f; }
 inline bool fitsDoor(float metres) { return metres > 200.f && metres < 1600.f; }
 struct Spot { float x, y; };
-// Where the money lies: in a row before the door, away from a point behind it. The player stands on the other side, so it can be reached.
+// Where the money lies: two by two before the door, away from a point behind it. The player stands on the other side, so it can be reached. Far enough
+// from each other that the game offers every bundle.
 inline Spot before(float doorX, float doorY, float inX, float inY, int n, int of) {
     float x = doorX - inX, y = doorY - inY; const float far_ = std::hypot(x, y);
     if (far_ < .01f) x = 0, y = -1; else x /= far_, y /= far_;
-    const float side = (float(n) - float(of - 1) * .5f) * .2f;
-    return {doorX + x * .75f - y * side, doorY + y * .75f + x * side};
+    const float side = of == 1 ? 0.f : n % 2 ? .22f : -.22f, ahead = .6f + .42f * float(n / 2);
+    return {doorX + x * ahead - y * side, doorY + y * ahead + x * side};
 }
 }  // namespace errand

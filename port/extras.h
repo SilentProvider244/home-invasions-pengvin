@@ -21,20 +21,36 @@ const Known* homeNamed(const std::string& name) { for (const Known& k : g_homes)
 Vector3 doorOf(const Known& k) { Vector3 p = where(&k); if (!k.doors.empty()) p.x = k.doors[0]->x, p.y = k.doors[0]->y, p.z = k.doors[0]->z; else p.z = k.at[2]; return p; }
 void unmark() { if (g_mark) hi_unmark(g_mark); g_mark = 0; }
 void dropWanted() { if (g_v && g_v->buttonFor == kWanted) takeButton(*g_v); if (exists(g_wantedProp)) remove(g_wantedProp); g_wantedProp = Object{}; g_wantedIn = nullptr; g_wantedTries = 0; }
-void endErrand(double next) { dropWanted(); unmark(); g_errand = {}; g_errandNext = g_book.minutes + next; keepErrand(); }
+// The way: a line on the map in the colour of the mark, and the mark at the edge of the radar too. The player's own waypoint is never touched.
+bool g_led = false; uint64_t g_lineAt = 0;
+void lead(bool on) { if (!on) hi_line(nullptr); if (g_led != on) unmark(); g_led = on; g_lineAt = 0; }
+void keepLine() {                                 // every look of the mod, with a job open
+    if (!g_led) return;
+    const Known* k = homeNamed(g_errand.is == errand::Stage::Carried ? g_errand.to : g_errand.home); if (!k) return lead(false);
+    const Vector3 at = doorOf(*k), p = where(me());
+    if (std::hypot(at.x - p.x, at.y - p.y) < 20.f || g_vi.PlayerInterior() == k->vi) { lead(false); logf("job: there, the line is gone"); return; }
+    if (now() < g_lineAt || hi_lined()) return;
+    g_lineAt = now() + 3000; static Vector3 last; static bool full = false; const bool drawn = hi_line(&at);   // also if the game dropped it, as it does when a save is loaded
+    if (drawn && (last.x != at.x || last.y != at.y)) logf("job: the line is on the map"), last = at;
+    if (!drawn && !full) logf("job: no room for a line now");
+    full = !drawn;
+}
+void endErrand(double next) { dropWanted(); lead(false); unmark(); g_errand = {}; g_errandNext = g_book.minutes + next; keepErrand(); }
 // On the phone, where it can be read again; on the screen only if this game has no phone for it.
 void write(errand::Letter which, const std::string& short_, int replies, bool again = false) {
     const std::string text = errand::letter(which, g_errand.thing, hi_german()); const bool phone = hi_letter(text.c_str(), replies, again);
     logf("marlow%s: %s", again ? " (again)" : phone ? "" : " (no phone)", text.c_str()); if (!phone && !again) say(short_.c_str());
 }
-void showWay() {                                  // the way that the player asked for: the game's own waypoint
-    const Known* k = g_errand.is == errand::Stage::None ? nullptr : homeNamed(g_errand.is == errand::Stage::Carried ? g_errand.to : g_errand.home);
-    if (!k) return say(both("You have no job right now.", "Du hast gerade keinen Auftrag."));
-    const Vector3 at = doorOf(*k); vh::invoke<void>(0x43D5F41AED047FF0ull, at.x, at.y, at.z, 0); logf("job: the way to %.2f %.2f %.2f", at.x, at.y, at.z);
+void showWay(bool phone) {                        // the way that the player asked for
+    const bool carried = g_errand.is == errand::Stage::Carried; const Known* k = g_errand.is == errand::Stage::None ? nullptr : homeNamed(carried ? g_errand.to : g_errand.home);
+    if (!k) { const char* none = both("You have no job right now.", "Du hast gerade keinen Auftrag."); if (phone) hi_told(none, nullptr, nullptr); return say(none); }
+    const Vector3 at = doorOf(*k), p = where(me()); const float far_ = std::hypot(at.x - p.x, at.y - p.y);
+    lead(false); lead(true); logf("job: the way to %.2f %.2f %.2f, %.0f m", at.x, at.y, at.z, far_);
+    const errand::Way w = errand::way(carried, far_, hi_german()); say(w.screen.c_str()); if (phone) hi_told(w.text.c_str(), w.near_.c_str(), &at);
 }
 void remindErrand() {                             // a save was loaded, or the game started, with a job still open
     if (g_errand.is == errand::Stage::None || !GetPrivateProfileIntW(L"", L"jobs", 0, L"")) return;
-    g_remindAt = now() + 6000;
+    g_remindAt = now() + 6000; lead(false); if (g_errand.is == errand::Stage::Carried) lead(true);   // the way to the door is shown by itself
 }
 void remind() {
     if (!g_remindAt || now() < g_remindAt) return;
@@ -62,7 +78,7 @@ void findErrand() {
     const Known* home = homes[size_t(d.between(0, int(homes.size()) - 1))]; const Vector3 h = doorOf(*home);
     if (doors.empty()) for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (&k != home && !k.doors.empty() && k.home->kind != Kind::Squat && errand::fitsDoor(std::hypot(at.x - h.x, at.y - h.y))) doors.push_back(&k); }
     if (doors.empty()) { g_errandNext = g_book.minutes + 2; return; }
-    unmark(); dropWanted();
+    lead(false); unmark(); dropWanted();
     g_errand.is = errand::Stage::Wanted; g_errand.thing = d.between(0, errand::kCount - 1); g_errand.home = home->home->name; g_errand.to = doors[size_t(d.between(0, int(doors.size()) - 1))]->home->name; g_errand.since = g_book.minutes;
     keepErrand(); logf("job: %s from %s to %s", errand::kThings[g_errand.thing].model, g_errand.home.c_str(), g_errand.to.c_str());
     g_written = true; write(errand::Letter::New, about(both("A job: somebody wants ", "Ein Auftrag: Jemand will "), both(" out of a home near you. It is marked on your map.", " aus einem Haus in deiner Nähe. Es ist auf der Karte markiert.")), 2);
@@ -99,7 +115,7 @@ void wanted() {                                   // on the way to the home, and
         else if (now() - g_test.shownAt > 20000 && !v.pressed) v.pressed = true, logf("test: pressed by itself");
     }
     if (!v.pressed || v.buttonFor != kWanted) return;
-    dropWanted(); unmark(); g_errand.is = errand::Stage::Carried; g_hot = false; keepErrand(); v.trespass = true; logf("job: taken");
+    dropWanted(); unmark(); g_errand.is = errand::Stage::Carried; lead(true); g_hot = false; keepErrand(); v.trespass = true; logf("job: taken");
     g_written = true; write(errand::Letter::Taken, about(both("You have ", "Du hast "), (both(". Bring it to the door marked on your map, there is your money.", std::string(". Bring ").append(errand::kThings[g_errand.thing].him).append(" zu der Tür, die auf der Karte markiert ist, dort gibt es dein Geld.").c_str()))), 1);
 }
 void layPay(const Known& to) {
@@ -122,6 +138,9 @@ void carried() {
     g_pay.clear(); layPay(*to);
     if (g_pay.empty()) return;                    // the game made none: it is tried again at the next look
     write(errand::Letter::Done, about(both("You hand over ", "Du übergibst "), both(". Your money lies by the door.", ". Dein Geld liegt an der Tür.")), 0); endErrand(errand::kNext);
+    if (!hi_letter(nullptr, 0, true)) return;     // on the phone it is easily missed that the money is on the ground
+    char text[160]; int sum = 0; for (const Pay& o : g_pay) sum += rules::kItem[o.item].worth;
+    std::snprintf(text, sizeof text, both("Your money lies on the ground in front of you: %zu bundles, $%d.", "Dein Geld liegt vor dir auf dem Boden: %zu Bündel, %d $."), g_pay.size(), sum); say(text);
 }
 void errands() {                                  // every look of the mod
     if (!g_errandRead) {
@@ -136,20 +155,20 @@ void errands() {                                  // every look of the mod
         o.had = true; int had = 0; for (const Pay& all : g_pay) had += all.had;
         logf("job: money picked up, %s, %d of %zu", rules::kItem[o.item].name, had, g_pay.size());
     }
-    const bool asked = hi_asked(), way = hi_way();
+    const bool asked = hi_asked(); const int way = hi_way();
     static bool first = true; if (first) first = false, remindErrand();
     if (!GetPrivateProfileIntW(L"", L"jobs", 0, L"")) { if (g_errand.is != errand::Stage::None) endErrand(errand::kFirst); return; }
     if (asked && g_errand.is == errand::Stage::Carried) say(both("You still have something to bring. It is marked on your map.", "Du musst noch etwas abliefern. Die Tür ist auf der Karte markiert."));
     else if (asked && g_v && g_v->inside) say(both("Not in here. Step outside first.", "Nicht hier drin. Geh erst nach draußen."));
     else if (asked) { findErrand(); if (g_errand.is == errand::Stage::None) say(both("No job near you right now.", "Gerade gibt es in deiner Nähe keinen Auftrag.")); }
     else if (g_errand.is == errand::Stage::None && g_book.minutes >= g_errandNext && !(g_v && g_v->inside) && PLAYER::GET_PLAYER_WANTED_LEVEL(me()) == 0) findErrand();
-    if (way) showWay();
+    if (way) showWay(way == 2);
     if (g_errand.is == errand::Stage::None) return;
-    remind();
+    remind(); keepLine();
     static uint64_t lookAt = 0;                   // a save that loads takes the mark away
     if (GetTickCount64() >= lookAt) {
         lookAt = GetTickCount64() + 2000; const bool is = g_errand.is == errand::Stage::Carried;
-        if (!g_mark || !hi_marked(g_mark)) if (const Known* k = homeNamed(is ? g_errand.to : g_errand.home)) { const Vector3 at = doorOf(*k); g_mark = hi_mark(&at, is ? both("Job: hand it over", "Auftrag: abgeben") : both("Break-in job", "Einbruch-Auftrag")); }
+        if (!g_mark || !hi_marked(g_mark)) if (const Known* k = homeNamed(is ? g_errand.to : g_errand.home)) { Vector3 at = doorOf(*k); if (!is) at.x = k->at[0], at.y = k->at[1]; g_mark = hi_mark(&at, is ? both("Job: hand it over", "Auftrag: abgeben") : both("Break-in job", "Einbruch-Auftrag"), g_led); }   // the home: over the door that VI Interiors has on the map
     }
     if (g_errand.is == errand::Stage::Wanted) wanted(); else carried();
 }

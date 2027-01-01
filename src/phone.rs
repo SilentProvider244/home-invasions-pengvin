@@ -5,7 +5,7 @@
 
 use std::ffi::c_void;
 use std::fmt::Write;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
@@ -21,8 +21,8 @@ const MOST: usize = 12;
 /// Told again from time to time, as VISE may have loaded the script anew.
 const AGAIN: Duration = Duration::from_secs(15);
 
-/// The player asked for the way.
-pub static WAY: AtomicBool = AtomicBool::new(false);
+/// The player asked for the way: 1 with the button in the menu, 2 on the phone.
+pub static WAY: AtomicI32 = AtomicI32::new(0);
 /// The script has answered: there is a phone for it.
 static HERE: AtomicBool = AtomicBool::new(false);
 /// The last letter that the script has put into the phone.
@@ -76,6 +76,22 @@ pub fn tick() {
     host.events().emit("vise:emit_event", &text, EVENT_EXCLUDE_SELF);
 }
 
+/// Answers on the phone who asked there for the way. The second text has `{street}` in it, for the name of the street at the place.
+pub fn tell_way(text: &str, near: Option<(&str, [f32; 3])>) {
+    if let Some(host) = host() {
+        host.events().emit("vise:emit_event", &way_event(text, near), EVENT_EXCLUDE_SELF);
+    }
+}
+
+fn way_event(text: &str, near: Option<(&str, [f32; 3])>) -> String {
+    let mut out = format!("{{\"name\":\"home_invasions:way\",\"payload\":{{\"text\":{}", quoted(text));
+    if let Some((near, [x, y, z])) = near {
+        _ = write!(out, ",\"near\":{},\"x\":{x:.2},\"y\":{y:.2},\"z\":{z:.2}", quoted(near));
+    }
+    out.push_str("}}");
+    out
+}
+
 fn quoted(text: &str) -> String {
     let mut out = String::from("\"");
     for letter in text.chars() {
@@ -91,12 +107,12 @@ fn quoted(text: &str) -> String {
 
 fn event(all: &[Letter], known: u32, german: bool) -> String {
     let words = if german {
-        ["Einbruch-Aufträge", "Ruf nicht an. Schreib.", "Zeig mir den Weg", "Gib mir einen anderen", "Ist auf deiner Karte."]
+        ["Einbruch-Aufträge", "Ruf nicht an. Schreib.", "Zeig mir den Weg", "Gib mir einen anderen"]
     } else {
-        ["Break-in jobs", "Don't call. Write.", "Show me the way", "Give me another one", "It's on your map."]
+        ["Break-in jobs", "Don't call. Write.", "Show me the way", "Give me another one"]
     };
     let mut out = String::from(r#"{"name":"home_invasions:letters","payload":{"#);
-    for (name, text) in ["subtitle", "no_calls", "way", "other", "on_map"].iter().zip(words) {
+    for (name, text) in ["subtitle", "no_calls", "way", "other"].iter().zip(words) {
         _ = write!(out, "\"{name}\":{},", quoted(text));
     }
     out.push_str("\"items\":[");
@@ -113,7 +129,7 @@ fn event(all: &[Letter], known: u32, german: bool) -> String {
 fn answered(payload: &str) {
     let says = |word: &str| payload.contains(&format!("\"{word}\""));
     if says("way") {
-        WAY.store(true, Ordering::Relaxed);
+        WAY.store(2, Ordering::Relaxed);
     } else if says("other") {
         ASKED.store(true, Ordering::Relaxed);
     } else if says("here") {
@@ -246,14 +262,21 @@ mod tests {
     }
 
     #[test]
+    fn the_way_is_told_with_its_place() {
+        assert_eq!(way_event("a \"b\"", None), r#"{"name":"home_invasions:way","payload":{"text":"a \"b\""}}"#);
+        let text = way_event("a", Some(("a {street}", [-621.51, 1559.64, 2.03])));
+        assert_eq!(text, r#"{"name":"home_invasions:way","payload":{"text":"a","near":"a {street}","x":-621.51,"y":1559.64,"z":2.03}}"#);
+    }
+
+    #[test]
     fn answers_are_understood() {
         answered(r#"{"n":7,"id":"here"}"#);
         assert!(HERE.load(Ordering::Relaxed) && KNOWN.load(Ordering::Relaxed) == 7);
         answered(r#"{"id":"here","n": 5.0}"#);
         assert_eq!(KNOWN.load(Ordering::Relaxed), 7);
-        assert!(!WAY.load(Ordering::Relaxed));
+        assert_eq!(WAY.load(Ordering::Relaxed), 0);
         answered(r#"{"id":"way"}"#);
-        assert!(WAY.load(Ordering::Relaxed) && !ASKED.load(Ordering::Relaxed));
+        assert!(WAY.load(Ordering::Relaxed) == 2 && !ASKED.load(Ordering::Relaxed));
         answered(r#"{"id":"other"}"#);
         assert!(ASKED.swap(false, Ordering::Relaxed));
     }

@@ -3,6 +3,7 @@
 mod marks;
 mod notice;
 mod phone;
+mod route;
 mod sound;
 mod tasks;
 
@@ -134,9 +135,9 @@ fn settings(host: &Host) -> Vec<Setting> {
     let about = "With the jobs switched on. Another one than the one you have, if you have not taken anything yet. / Wenn die Aufträge an sind. Ersetzt den jetzigen, solange du noch nichts genommen hast.";
     config.register_button("job_now", "Ask for a job now / Jetzt nach einem Auftrag fragen", about, asked, 0);
     unsafe extern "C" fn way(_: usize, _: ConfigId) {
-        phone::WAY.store(true, Ordering::Relaxed);
+        phone::WAY.fetch_max(1, Ordering::Relaxed);
     }
-    let about = "Sets your waypoint to the home, or to the door where you hand the thing over. / Setzt deinen Wegpunkt zum Haus oder zu der Tür, an der du die Sache abgibst.";
+    let about = "Draws a line on the map to the home, or to the door where you hand the thing over. / Zeichnet eine Linie auf die Karte, zum Haus oder zu der Tür, an der du die Sache abgibst.";
     config.register_button("job_way", "Show the way to the job / Weg zum Auftrag zeigen", about, way, 0);
     all
 }
@@ -346,9 +347,27 @@ extern "C" fn hi_folder(which: i32) -> *const c_char {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hi_mark(at: *const Vector3, name: *const c_char) -> u32 {
+unsafe extern "C" fn hi_mark(at: *const Vector3, name: *const c_char, led: bool) -> u32 {
     // SAFETY: a place and a text, on the script thread.
-    unsafe { marks::add(place(at), CStr::from_ptr(name)) }
+    unsafe { marks::add(place(at), CStr::from_ptr(name), led) }
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hi_line(at: *const Vector3) -> bool {
+    // SAFETY: a place, or null, on the script thread.
+    unsafe {
+        if at.is_null() {
+            route::stop();
+            return false;
+        }
+        route::start(place(at))
+    }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_lined() -> bool {
+    // SAFETY: the author's script calls it, on the script thread.
+    unsafe { route::there() }
 }
 
 #[unsafe(no_mangle)]
@@ -380,8 +399,14 @@ extern "C" fn hi_asked() -> bool {
 }
 
 #[unsafe(no_mangle)]
-extern "C" fn hi_way() -> bool {
-    phone::WAY.swap(false, Ordering::Relaxed)
+extern "C" fn hi_way() -> i32 {
+    phone::WAY.swap(0, Ordering::Relaxed)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hi_told(words: *const c_char, near: *const c_char, at: *const [f32; 3]) {
+    // SAFETY: a text, and another with its place, or null for both.
+    unsafe { phone::tell_way(&text(words), (!near.is_null()).then(|| text(near)).as_deref().zip(at.as_ref().copied())) }
 }
 
 #[unsafe(no_mangle)]

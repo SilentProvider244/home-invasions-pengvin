@@ -14,12 +14,18 @@ int main() {
     const Errand r = Errand::read(e.text().c_str()); CHECK(r.is == e.is && r.thing == 3 && r.home == e.home && r.to == e.to && r.since == 12.5);
     for (const char* bad : {"", "0 0 - - 0", "3 0 a b 1", "1 9 a b 1", "1 -1 a b 1", "1 2 a", "x"}) CHECK(Errand::read(bad).is == Stage::None);
     CHECK(Errand::read(Errand{}.text().c_str()).is == Stage::None);
-    for (int i = 0; i < 6; ++i) { const Spot s = before(10, 0, 4, 0, i, 6); CHECK(s.x > 10.7f && s.x < 10.8f && std::fabs(s.y) < .6f); if (i) CHECK(std::fabs(s.y - before(10, 0, 4, 0, i - 1, 6).y) > .19f); }
+    for (int i = 0; i < 8; ++i) { const Spot s = before(10, 0, 4, 0, i, 8); CHECK(s.x > 10.5f && s.x < 12.f && std::fabs(s.y) < .3f); for (int o = 0; o < i; ++o) { const Spot q = before(10, 0, 4, 0, o, 8); CHECK(std::hypot(s.x - q.x, s.y - q.y) > .4f); } }
+    for (float m : {3.f, 47.f, 440.f, 994.f, 996.f, 1560.f, 9949.f}) for (bool carried : {false, true}) for (bool german : {false, true}) {
+        const Way w = way(carried, m, german); CHECK(w.text.size() <= 240 && w.near_.size() + 42 - 8 <= 240 && w.near_.find("{street}") != std::string::npos && w.text.find("{") == std::string::npos);
+    }
+    CHECK(way(false, 441, true).text == "Ist markiert. Das Haus ist etwa 440 m weg. Folge der pinken Linie auf dem Radar bis zum Schlüssel.");
+    CHECK(way(true, 1560, true).near_.find("Die Tür ist etwa 1,6 km weg, Nähe {street}. Folge") != std::string::npos && way(false, 996, false).text.find("about 1.0 km away") != std::string::npos);
+    CHECK(way(false, 12, true).screen == "Weg markiert, keine 50 m. Folge der pinken Linie auf dem Radar bis zum Schlüssel." && way(false, 12, false).text.find("is less than 50 m away") != std::string::npos);
     const Spot odd = before(1, 1, 1, 1, 0, 1); CHECK(std::isfinite(odd.x) && std::isfinite(odd.y));
     for (int l = 0; l < 5; ++l) for (int t = 0; t < kCount; ++t) for (bool german : {false, true}) {
         const std::string s = letter(Letter(l), t, german); CHECK(!s.empty() && s.size() <= 240 && s.find("  ") == std::string::npos);
     }
     CHECK(letter(Letter::New, 0, true) == "Jemand will einen Laptop. Er liegt in einem Haus in deiner Nähe, auf der großen Karte heißt es \"Einbruch-Auftrag\". Hol ihn und bring ihn mir.");
-    CHECK(letter(Letter::Taken, 1, true).rfind("Gut. Bring sie zu der Tür", 0) == 0 && letter(Letter::Done, 4, true).rfind("Hab es. ", 0) == 0);
+    CHECK(letter(Letter::Taken, 1, true).rfind("Gut. Folge der pinken Linie und bring sie zu der Tür", 0) == 0 && letter(Letter::Done, 4, true).rfind("Hab es. ", 0) == 0);
     CHECK(!fitsHome(100) && fitsHome(800) && !fitsHome(4000) && !fitsDoor(50) && fitsDoor(500));
 }

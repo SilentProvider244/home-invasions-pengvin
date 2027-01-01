@@ -351,6 +351,17 @@ extern "C" fn hi_unmark(mark: u32) {
     unsafe { marks::remove(mark) }
 }
 
+/// What is in `test.txt` in the mod's folder. No release has that file; with it a run can try a job out.
+#[unsafe(no_mangle)]
+extern "C" fn hi_test() -> *const c_char {
+    static TEXT: OnceLock<CString> = OnceLock::new();
+    let read = || {
+        let path = std::path::Path::new(host()?.mod_dir()).join("test.txt");
+        CString::new(std::fs::read_to_string(path).ok()?).ok()
+    };
+    TEXT.get_or_init(|| read().unwrap_or_default()).as_ptr()
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn hi_asked() -> bool {
     ASKED.swap(false, Ordering::Relaxed)

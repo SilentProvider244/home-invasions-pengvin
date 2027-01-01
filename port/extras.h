@@ -19,14 +19,20 @@ void loseErrand() {                               // the player died with it
     if (g_errand.is != errand::Stage::Carried) return;
     logf("job: lost"); say(both("You lost what you were carrying. The job is off.", "Du hast verloren, was du dabeihattest. Der Auftrag ist geplatzt.")); endErrand(errand::kAgain);
 }
+struct Test { bool on = false; std::string home, to; uint64_t shownAt = 0; } g_test;   // a run that tries the mod out: test.txt names the two homes, and the job comes at once
 void findErrand() {
     const Vector3 p = where(me()); rules::Dice d{GetTickCount64() * 0x9E3779B97F4A7C15ull ^ g_book.seed};
     auto good = [](const Known& k) { return !k.doors.empty() && k.home->kind != Kind::Squat && !k.facts.pickOnly && !g_book.empty(k.home->name); };
     std::vector<const Known*> homes, doors;
+    if (g_test.on) {
+        const Known *home = homeNamed(g_test.home), *to = homeNamed(g_test.to); g_test.on = false;
+        if (!home || !to) return logf("test: no such home");
+        g_test.shownAt = 1; homes = {home}; doors = {to};
+    } else
     for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (good(k) && k.places->count > 3 && errand::fitsHome(std::hypot(at.x - p.x, at.y - p.y))) homes.push_back(&k); }
     if (homes.empty()) { g_errandNext = g_book.minutes + 2; return; }
     const Known* home = homes[size_t(d.between(0, int(homes.size()) - 1))]; const Vector3 h = doorOf(*home);
-    for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (&k != home && !k.doors.empty() && k.home->kind != Kind::Squat && errand::fitsDoor(std::hypot(at.x - h.x, at.y - h.y))) doors.push_back(&k); }
+    if (doors.empty()) for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (&k != home && !k.doors.empty() && k.home->kind != Kind::Squat && errand::fitsDoor(std::hypot(at.x - h.x, at.y - h.y))) doors.push_back(&k); }
     if (doors.empty()) { g_errandNext = g_book.minutes + 2; return; }
     unmark(); dropWanted();
     g_errand.is = errand::Stage::Wanted; g_errand.thing = d.between(0, errand::kCount - 1); g_errand.home = home->home->name; g_errand.to = doors[size_t(d.between(0, int(doors.size()) - 1))]->home->name; g_errand.since = g_book.minutes;
@@ -60,6 +66,10 @@ void wanted() {                                   // on the way to the home, and
     const float d = apart(where(me()), g_wantedAt); const bool free = !v.button || v.buttonFor == kWanted;
     if (d < 1.5f && free && !v.job.on() && !v.pad.on) { const errand::Thing& t = errand::kThings[g_errand.thing]; offer(v, kWanted, g_wantedAt, both(t.takeEnglish, t.takeGerman)); }
     else if (d > 1.9f && v.buttonFor == kWanted) takeButton(v);
+    if (g_test.shownAt) {                         // a test has no hands: the button is pressed by itself after a while
+        if (v.buttonFor != kWanted) g_test.shownAt = 1; else if (g_test.shownAt == 1) g_test.shownAt = now();
+        else if (now() - g_test.shownAt > 20000 && !v.pressed) v.pressed = true, logf("test: pressed by itself");
+    }
     if (!v.pressed || v.buttonFor != kWanted) return;
     dropWanted(); unmark(); g_errand.is = errand::Stage::Carried; g_hot = false; keepErrand(); v.trespass = true; logf("job: taken");
     say(about(both("You have ", "Du hast "), both(". Bring it to the door marked on your map, there is your money.", ". Bring es zu der Tür, die auf der Karte markiert ist, dort gibt es dein Geld.")).c_str());
@@ -90,6 +100,8 @@ void errands() {                                  // every look of the mod
         g_errandRead = true; char text[256] = ""; if (FILE* f = _wfopen(errandFile().c_str(), L"r")) { if (!fgets(text, sizeof text, f)) text[0] = 0; fclose(f); }
         g_errand = errand::Errand::read(text); if (g_errand.is != errand::Stage::None && (!homeNamed(g_errand.home) || !homeNamed(g_errand.to))) g_errand = {};
         g_errandNext = g_book.minutes + errand::kFirst;
+        char home[64] = "", to[64] = "";
+        if (sscanf(hi_test(), "%63s %63s", home, to) == 2) g_test = {true, home, to}, g_errand = {}, g_errandNext = g_book.minutes + .4, logf("test: a job from %s to %s", home, to);
     }
     if (!g_pay.empty() && (now() - g_payAt > 600000 || apart(where(me()), g_paySpot) > 120.f)) { for (Pay& o : g_pay) if (exists(o.prop)) remove(o.prop); g_pay.clear(); }   // not left behind for ever
     for (Pay& o : g_pay) if (!o.had && !exists(o.prop) && apart(where(me()), g_paySpot) < 6.f) {

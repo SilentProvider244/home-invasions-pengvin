@@ -11,3 +11,4 @@ for name in PLAYER_PED_ID GET_ENTITY_COORDS DOES_ENTITY_EXIST IS_ENTITY_DEAD STA
 done
 g++ -std=c++20 -g -w -fno-strict-aliasing -fsanitize=address,undefined -fno-sanitize=alignment -Iport -Iupstream "${hashes[@]}" "$made" tests/world.cpp -o "$out/world" -lpthread
 for round in 1 2 3 4 5; do mkdir "$out/$round"; echo "seed $((round * 7919))" > "$out/$round/HomeInvasions.sav"; "$out/world" "$out/$round"; done | sort | uniq -c
+mkdir "$out/t"; echo "seed 5" > "$out/t/HomeInvasions.sav"; TEST_JOB="int_home_ss_27_house_03a int_home_ss_22_blue_pitched_house" "$out/world" "$out/t" | head -1

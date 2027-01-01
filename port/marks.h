@@ -10,5 +10,6 @@ bool hi_marked(uint32_t mark);
 void hi_unmark(uint32_t mark);
 bool hi_asked();                                                      // the button for a job was pressed since the last time
 bool hi_german();
+const char* hi_test();                                                // what is in test.txt in the mod's folder; no release has one
 }
 #pragma GCC visibility pop

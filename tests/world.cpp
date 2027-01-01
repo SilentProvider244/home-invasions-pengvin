@@ -70,7 +70,7 @@ const char* hi_folder(int which) { return which ? "/nowhere" : folder.c_str(); }
 bool hi_german() { return german; }
 void hi_log(const char* l) { lines.push_back(l); if (strstr(l, "glint: light on")) glinted = true; if (getenv("SHOW")) std::printf("  %s\n", l); }
 uint32_t hi_mark(const Vector3* at, const char* n, bool isFar) { marks[++lastMark] = {*at, n, isFar}; return lastMark; }
-bool hi_marked(uint32_t m) { return marks.count(m); } void hi_unmark(uint32_t m) { marks.erase(m); } bool hi_asked() { const bool a = asks; asks = false; return a; }
+bool hi_marked(uint32_t m) { return marks.count(m); } void hi_unmark(uint32_t m) { marks.erase(m); } const char* hi_test() { return getenv("TEST_JOB") ? getenv("TEST_JOB") : ""; } bool hi_asked() { const bool a = asks; asks = false; return a; }
 }
 static bool logged(const char* what) { for (const std::string& l : lines) if (l.find(what) != std::string::npos) return true; return false; }
 static bool heard(const char* what) { for (const std::string& l : said) if (l.find(what) != std::string::npos) return true; return false; }
@@ -83,7 +83,7 @@ static bool play() {                                // true: all is done
     case 0: { const Door* d = doorOf("int_home_ss_20_house_07"); stand(d->x - 600, d->y, d->z); next(); return false; }
     case 1: case 7:                                 // the first comes by itself, the later ones when asked
         if (marks.empty()) return false;
-        if (step == 1) CHECK(t > 3.5 * 60000 && t < 6 * 60000);
+        if (step == 1) CHECK(getenv("TEST_JOB") ? t < 40000 : t > 3.5 * 60000 && t < 6 * 60000);
         CHECK(marks.size() == 1 && !marks.begin()->second.isFar && heard(german ? "Ein Auftrag: Jemand will" : "A job: somebody wants"));
         for (const std::string& l : lines) { char m[64], a[64], b[64]; if (sscanf(l.c_str(), "job: %63s from %63s to %63s", m, a, b) == 3) home = a, target = b; }
         CHECK(!home.empty() && home != target); { const Vector3 a = marks.begin()->second.at; CHECK(std::hypot(a.x - px, a.y - py) > 250); stand(a.x - 1.5f, a.y, a.z); } next(step == 1 ? 2 : 8); return false;
@@ -95,9 +95,9 @@ static bool play() {                                // true: all is done
     case 3: case 9: {                               // to the thing, whichever of them it is
         uint64_t it = 0; for (const auto& [id, e] : ents) it = id; CHECK(it);
         px = ents[it].x - .8f; py = ents[it].y; pz = ents[it].z + .3f; if (button.find(german ? "NEHMEN" : "TAKE") == std::string::npos) return false;
-        if (step == 3) CHECK(t < 3000); before_ = ents.size(); press = true; next(step == 3 ? 4 : 10); return false; }
+        if (step == 3) CHECK(t < 3000); before_ = ents.size(); press = !getenv("TEST_JOB") || step == 9; next(step == 3 ? 4 : 10); return false; }
     case 4: case 10:
-        if (!logged("job: taken")) { CHECK(t < 2000); return false; }
+        if (!logged("job: taken")) { CHECK(t < (getenv("TEST_JOB") ? 22000 : 2000)); return false; }
         if (marks.empty() || !marks.begin()->second.isFar) return false;
         CHECK(marks.size() == 1 && ents.size() == before_ - 1 && button.empty() && heard(german ? "Bring es zu der Tür" : "Bring it to the door")); CHECK(glinted);
         if (step == 10) { dead = true; next(11); return false; }

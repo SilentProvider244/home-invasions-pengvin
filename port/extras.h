@@ -28,13 +28,28 @@ void keepLine() {                                 // every look of the mod, with
     if (!g_led) return;
     if (!GetPrivateProfileIntW(L"", L"job_line", 1, L"")) { if (hi_lined()) hi_line(nullptr); return; }
     const Known* k = homeNamed(g_errand.is == errand::Stage::Carried ? g_errand.to : g_errand.home); if (!k) return lead(false);
-    const Vector3 at = doorOf(*k), p = where(me());
-    if (std::hypot(at.x - p.x, at.y - p.y) < 20.f || g_vi.PlayerInterior() == k->vi) { lead(false); logf("job: there, the line is gone"); return; }
+    const Vector3 at = doorOf(*k), p = where(me()); const float far_ = std::hypot(at.x - p.x, at.y - p.y);
+    static bool there = false;                    // it ends at the door, and comes back when the player goes away again. The mark stays all the time
+    if (far_ < 4.f || g_vi.PlayerInterior() == k->vi) { if (!there) logf("job: at the door, the line ends"); there = true; if (hi_lined()) hi_line(nullptr); return; }
+    if (there && far_ < 15.f) return;
+    there = false;
     if (now() < g_lineAt || hi_lined()) return;
     g_lineAt = now() + 3000; static Vector3 last; static bool full = false; const bool drawn = hi_line(&at);   // also if the game dropped it, as it does when a save is loaded
     if (drawn && (last.x != at.x || last.y != at.y)) logf("job: the line is on the map"), last = at;
     if (!drawn && !full) logf("job: no room for a line now");
     full = !drawn;
+}
+// Which door it is: a column of light from 60 m on, until the thing is taken, and at the other door until the money is picked up.
+void keepBeam() {
+    static bool on = false; static Vector3 is; static uint64_t at_ = 0;
+    const Known* k = g_errand.is == errand::Stage::None ? nullptr : homeNamed(g_errand.is == errand::Stage::Carried ? g_errand.to : g_errand.home);
+    bool want = false; Vector3 at{}; const Vector3 p = where(me());
+    if (k) at = doorOf(*k), want = g_vi.PlayerInterior() != k->vi;
+    else for (const Pay& o : g_pay) if (!o.had) at = g_paySpot, want = true;
+    want = want && GetPrivateProfileIntW(L"", L"job_line", 1, L"") && std::hypot(at.x - p.x, at.y - p.y) < (on ? 70.f : 60.f);
+    if (on && (!want || is.x != at.x || is.y != at.y)) hi_beam(nullptr), on = false;
+    if (!want || on || GetTickCount64() < at_) return;
+    at_ = GetTickCount64() + 2000; on = hi_beam(&at); is = at; static bool told = false; if (!told) told = true, logf(on ? "job: a light is at the door" : "job: the game made no light");
 }
 std::vector<int> g_wage; int g_bank = 0; bool g_full = false; uint64_t g_bankAt = 0;   // what this job brings, and a payment into the bank account that was asked for
 void endErrand(double next) { g_wage.clear(); g_bank = 0; g_full = false; dropWanted(); lead(false); unmark(); g_errand = {}; g_errandNext = g_book.minutes + next; keepErrand(); }
@@ -173,6 +188,13 @@ void errands() {                                  // every look of the mod
         char home[64] = "", to[64] = "";
         if (sscanf(hi_test(), "%63s %63s", home, to) == 2) g_test = {true, home, to}, g_errand = {}, g_errandNext = g_book.minutes + .1, logf("test: a job from %s to %s", home, to);
     }
+    static uint32_t payMark = 0; static uint64_t payLook = 0;
+    if (GetTickCount64() >= payLook) {            // the mark stays at the door until the money is picked up
+        payLook = GetTickCount64() + 1000; bool lies = false; for (const Pay& o : g_pay) lies = lies || !o.had;
+        if (payMark && (!lies || !hi_marked(payMark))) hi_unmark(payMark), payMark = 0;
+        if (lies && !payMark) payMark = hi_mark(&g_paySpot, both("Your money", "Dein Geld"), true);
+    }
+    keepBeam();
     if (!g_pay.empty() && (now() - g_payAt > 600000 || apart(where(me()), g_paySpot) > 120.f)) { for (Pay& o : g_pay) if (exists(o.prop)) remove(o.prop); g_pay.clear(); }   // not left behind for ever
     for (Pay& o : g_pay) if (!o.had && !exists(o.prop) && apart(where(me()), g_paySpot) < 6.f) {
         o.had = true; int had = 0; for (const Pay& all : g_pay) had += all.had;
@@ -200,15 +222,15 @@ void errands() {                                  // every look of the mod
 std::vector<glint::Light> g_lights; uint64_t g_lightsAt = 0;
 void seeLoot() {                                  // every look of the mod: what there is to light up
     g_lights.clear(); g_lightsAt = GetTickCount64();
-    if (!GetPrivateProfileIntW(L"", L"glint", 0, L"")) return;
+    const bool all = GetPrivateProfileIntW(L"", L"glint", 0, L"") != 0;   // what a job is about is always lit
     const Vector3 p = where(me()); unsigned n = 0;
     auto see = [&](const Object& prop, int item) {
         ++n; if (!exists(prop)) return;
         const Vector3 at = where(prop);
         if (glint::reaches(std::hypot(at.x - p.x, at.y - p.y), at.z - p.z)) g_lights.push_back({at.x, at.y, at.z, item, n});
     };
-    if (g_v && g_v->inside) { for (const Thing& t : g_v->things) see(t.taken ? Object{} : t.prop, t.item); if (g_wantedIn == g_v->k) see(g_wantedProp, rules::Jewels); }
-    for (const Pay& o : g_pay) see(o.prop, o.item);
+    if (g_v && g_v->inside) { if (all) for (const Thing& t : g_v->things) see(t.taken ? Object{} : t.prop, t.item); if (g_wantedIn == g_v->k) see(g_wantedProp, glint::kJob); }
+    for (const Pay& o : g_pay) see(o.prop, glint::kJob);
     static uint64_t told = 0;                     // once for every home: for the log
     if (!g_lights.empty() && g_v && g_v->inside && told != g_v->began) told = g_v->began, logf("glint: light on %zu things in %s", g_lights.size(), g_v->k->home->name);
 }
@@ -219,7 +241,7 @@ void drawFrame() {                                // every frame: a light lasts 
     const Ped m = me(); if (!exists(m)) return;
     const Vector3 p = where(m);
     for (const glint::Light& l : g_lights) {
-        const float power = glint::power(t, l.n, std::hypot(l.x - p.x, l.y - p.y), how); if (power <= 0) continue;
+        const float power = glint::power(t, l.n, std::hypot(l.x - p.x, l.y - p.y), l.item == glint::kJob ? 2 : how); if (power <= 0) continue;
         const glint::Colour c = glint::colour(l.item); Vector3 at = p; at.x = l.x; at.y = l.y; at.z = l.z + .14f;
         GRAPHICS::DRAW_LIGHT_WITH_RANGE(at, c.r, c.g, c.b, glint::kReach, power);
     }

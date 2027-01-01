@@ -28,5 +28,9 @@ int main() {
     }
     CHECK(letter(Letter::New, 0, true) == "Jemand will einen Laptop. Er liegt in einem Haus in deiner Nähe, auf der Karte \"Einbruch-Auftrag\". Die Tür ist zu, da musst du einbrechen. Hol ihn und bring ihn mir.");
     CHECK(letter(Letter::Taken, 1, true).rfind("Gut. Folge der pinken Linie und bring sie zu der Tür", 0) == 0 && letter(Letter::Done, 4, true).rfind("Hab es. ", 0) == 0);
+    CHECK(goal(Goal::Find, 0, true) == "Finde den Laptop." && goal(Goal::Bring, 4, true) == "Bring das Notizbuch zur markierten Tür." && goal(Goal::GetOut, 3, false) == "Get out and hand over the camera at the door.");
+    for (int g = 1; g <= int(Goal::Money); ++g) for (int t = 0; t < kCount; ++t) for (bool german : {false, true}) { const std::string s = goal(Goal(g), t, german); CHECK(!s.empty() && s.size() < 80 && s.back() == '.'); }
+    CHECK(next(Stage::None, true, true, true, true, true, false) == Goal::None && next(Stage::Wanted, false, false, false, false, false, false) == Goal::None && next(Stage::Wanted, false, false, true, true, false, false) == Goal::Break);
+    CHECK(next(Stage::Wanted, true, true, true, false, false, false) == Goal::Find && next(Stage::Carried, true, false, true, true, false, false) == Goal::Lose && next(Stage::Carried, true, false, false, false, true, false) == Goal::Bring);
     CHECK(!fitsHome(100) && fitsHome(800) && !fitsHome(4000) && !fitsDoor(50) && fitsDoor(500));
 }

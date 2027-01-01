@@ -81,6 +81,8 @@ int64_t hi_room() { return room_; } bool hi_bank(int n, int a) { if (!phone) ret
 static bool atEdge = false;
 static std::map<uint32_t, std::string> villas;
 static std::map<uint32_t, Vector3> pays; static bool beam = false; static Vector3 beamAt;
+static std::vector<std::string> goals; bool hi_goal(const char* t) { if (!goals.empty()) CHECK(goals.back() != t); goals.push_back(t); return true; }
+static bool goalWas(const char* de, const char* en) { return !goals.empty() && goals.back().find(german ? de : en) == 0; }
 bool hi_beam(const Vector3* at) { if (!at) return beam = false; CHECK(!beam); beamAt = *at; return beam = true; }
 uint32_t hi_mark(const Vector3* at, const char* n, int led) { if (led == 2) { CHECK(std::string(n) == (german ? "Villa: reiche Beute" : "Villa: rich house")); villas[++lastMark] = n; return lastMark; } if (!strcmp(n, german ? "Dein Geld" : "Your money")) { CHECK(led == 1); pays[++lastMark] = *at; return lastMark; } const std::string s = n; atEdge = led; marks[++lastMark] = {*at, n, s == "Job: hand it over" || s == "Auftrag: abgeben"}; if (!marks[lastMark].isFar) CHECK(s == (german ? "Einbruch-Auftrag" : "Break-in job")); return lastMark; }
 int hi_way() { const bool w = wants_way; wants_way = false; return w ? 2 : 0; }
@@ -165,7 +167,7 @@ static bool play() {                                // true: all is done
         CHECK(!lined && logged("at the door, the line ends") && atEdge && marks.size() == 1 && beam && beamAt.x == marks.begin()->second.at.x && !logged("job: done") && said.size() >= 1 && heard("police")); { int n = 0; for (const std::string& s : said) n += s.find("police") != std::string::npos; CHECK(n == 1); } wanted = 0; next(); return false;
     case 6:
         if (t < 1500) return false;
-        CHECK(logged("job: done") && marks.empty() && pays.size() == 1 && beam && (phone ? wrote("Got it. Your money", 0) && heard("Your money lies on the ground in front of you: ") : heard("Your money lies by the door")) && lights > 20 && ents.size() >= 3);
+        CHECK(goalWas("Heb dein Geld auf.", "Pick up your money.")); CHECK(logged("job: done") && marks.empty() && pays.size() == 1 && beam && (phone ? wrote("Got it. Your money", 0) && heard("Your money lies on the ground in front of you: ") : heard("Your money lies by the door")) && lights > 20 && ents.size() >= 3);
         for (const auto& [id, e] : ents) CHECK(std::hypot(e.x - px, e.y - py) < 1.6f && std::fabs(e.z - (pz - 1) - .014f) < .002f);
         ents.erase(ents.begin()); next(13); return false;
     case 13:                                        // one bundle is picked up

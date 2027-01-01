@@ -195,6 +195,19 @@ void carried() {
     char text[160]; int lies = 0; for (const Pay& o : g_pay) lies += rules::kItem[o.item].worth;
     std::snprintf(text, sizeof text, both("Your money lies on the ground in front of you: %zu bundles, $%d.", "Dein Geld liegt vor dir auf dem Boden: %zu Bündel, %d $."), g_pay.size(), lies); say(text);
 }
+// What is to be done now, in the line that the game has for its missions; on the corner of the screen if there is no VISE for it.
+void keepGoal() {                                 // every look of the mod, job or not
+    static errand::Goal shown = errand::Goal::None, coming = errand::Goal::None; static uint64_t since = 0; static bool near_ = false; static int thing = 0;
+    const Known* k = g_errand.is == errand::Stage::None ? nullptr : homeNamed(g_errand.is == errand::Stage::Carried ? g_errand.to : g_errand.home);
+    const Vector3 p = where(me()); bool money = false; for (const Pay& o : g_pay) money = money || (!o.had && apart(p, g_paySpot) < 40.f);
+    if (k) { const Vector3 at = doorOf(*k); near_ = std::hypot(at.x - p.x, at.y - p.y) < (near_ ? 45.f : 30.f); thing = g_errand.thing; } else near_ = false;
+    errand::Goal is = errand::next(g_errand.is, g_led, k && g_vi.PlayerInterior() == k->vi, near_, PLAYER::GET_PLAYER_WANTED_LEVEL(me()) > 0, PED::IS_PED_IN_ANY_VEHICLE(me(), TRUE, FALSE, FALSE), money);
+    if (g_full || g_bank || !GetPrivateProfileIntW(L"", L"jobs", 0, L"")) is = errand::Goal::None;       // he is told something else now
+    if (is != coming) coming = is, since = GetTickCount64();
+    if (is == shown || GetTickCount64() - since < 700) return;
+    shown = is; const std::string text = errand::goal(is, thing, hi_german()); if (!text.empty()) logf("goal: %s", text.c_str());
+    if (!hi_goal(text.c_str()) && !text.empty()) say(text.c_str());
+}
 // The villas are on the map with a mark of their own, over the door that VI Interiors has there; but not while one is emptied, or has the mark of a job.
 void keepVillas() {
     static std::vector<uint32_t> marks; static uint64_t at = 0;

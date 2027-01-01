@@ -388,6 +388,12 @@ unsafe extern "C" fn hi_line(at: *const Vector3) -> bool {
 }
 
 #[unsafe(no_mangle)]
+unsafe extern "C" fn hi_goal(words: *const c_char) -> bool {
+    // SAFETY: a text.
+    phone::goal(unsafe { &text(words) })
+}
+
+#[unsafe(no_mangle)]
 unsafe extern "C" fn hi_beam(at: *const Vector3) -> bool {
     // SAFETY: a place on the ground, or null, on the script thread.
     unsafe {

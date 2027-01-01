@@ -86,6 +86,14 @@ pub fn tell_way(text: &str, near: Option<(&str, [f32; 3])>) {
     }
 }
 
+/// What is to be done now, for the line of the game's missions. False if there is no script for it.
+pub fn goal(text: &str) -> bool {
+    let Some(host) = host().filter(|_| HERE.load(Ordering::Relaxed)) else { return false };
+    let text = format!(r#"{{"name":"home_invasions:goal","payload":{{"text":{}}}}}"#, quoted(text));
+    host.events().emit("vise:emit_event", &text, EVENT_EXCLUDE_SELF);
+    true
+}
+
 /// Has the script pay into the player's bank account, once. False if there is no script for it.
 pub fn pay(number: i32, amount: i32) -> bool {
     let Some(host) = host().filter(|_| HERE.load(Ordering::Relaxed)) else { return false };

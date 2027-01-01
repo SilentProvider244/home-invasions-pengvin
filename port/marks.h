@@ -10,6 +10,7 @@ bool hi_line(const Vector3* at);                                      // a line 
 int64_t hi_room();                                                    // how much cash still fits into the wallet; -1: not known
 bool hi_bank(int number, int amount);                                 // has it paid into the bank account, once; false: nobody is there for it
 int hi_banked(int number);                                            // what came of it: 0 not known yet, 1 paid, 2 not paid
+bool hi_goal(const char* text);                                         // the line with what is to be done; empty: none. false: there is no such line here
 bool hi_beam(const Vector3* at);                                      // a column of light there on the ground, instead of the one before; null: none
 bool hi_lined();                                                      // whether the line is there
 bool hi_marked(uint32_t mark);

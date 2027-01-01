@@ -24,7 +24,7 @@ const CHANGES: &[(&str, &str)] = &[
     ("if (exists(v.pet.r.ped) && !v.pet.dead) { t += v.pet.dog->is", "if (exists(v.pet.r.ped) && !v.pet.dead) { if (who) t += v.pet.dog->is"),
     // What lies there can be lit up: port/extras.h.
     ("void script() {\n    for (int tries", "#include \"extras.h\"\n\nvoid script() {\n    for (int tries"),
-    ("        whoIsOut();\n        tick(seconds);\n    }\n}\n}  // namespace\n", "        whoIsOut();\n        tick(seconds);\n        errands();\n        keepVillas();\n        seeLoot();\n    }\n}\n}  // namespace\n\nextern \"C\" void hi_frame() { drawFrame(); }\n"),
+    ("        whoIsOut();\n        tick(seconds);\n    }\n}\n}  // namespace\n", "        whoIsOut();\n        tick(seconds);\n        errands();\n        keepGoal();\n        keepVillas();\n        seeLoot();\n    }\n}\n}  // namespace\n\nextern \"C\" void hi_frame() { drawFrame(); }\n"),
     ("logf(\"a save was loaded\"); continue;", "logf(\"a save was loaded\"); remindErrand(); continue;"),
     ("        if (ENTITY::IS_ENTITY_DEAD(m)) { leave(); g_police = {}; continue; }\n", "        if (ENTITY::IS_ENTITY_DEAD(m)) { leave(); loseErrand(); g_police = {}; continue; }\n"),
 ];

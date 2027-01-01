@@ -1,11 +1,13 @@
 local say = print print = function() error("print is not available in VISE Luau") end
 local H, sent, heard, tick, street, label = {}, {}, {}, nil, 77, "Ocean Drive"
 local C = { native_id = 5 } function C:send_text(t, o) assert(type(t) == "string" and #t <= 240) table.insert(sent, { t = t, o = o }) end function C:mark_read() sent.read = true end function C:hangup() end
-local spec B = { room = 5000, has = 100, booked = 0 }
+local spec O, B = nil, { room = 5000, has = 100, booked = 0 }
 package_phone = { contact = function(s) spec = s return C end }
 vise = { log = function() end, on_tick = function(f) tick = f end, events = { on = function(n, f) H[n] = f end, emit = function(n, p) table.insert(heard, n .. ":" .. tostring(p.id) .. ":" .. tostring(p.n)) end },
     native = { call = function(n, sig, ...) local a = { ... }
         if n == "PATH::GET_STREET_NAME_AT_COORD" then if street == nil then error("no") end assert(sig == "v3,buf,buf->" and a[1] == 1 and a[3] == 3) buffer.writeu32(a[4], 0, street) return nil end
+        if n == "VISE::_IS_MISSION_ACTIVE" then return O ~= nil and O.mission == true elseif n == "ANIMSCENE::_IS_CUTSCENE_PLAYING" or n == "CAMERA::IS_SCREEN_FADED_OUT" then return false
+        elseif n == "VISE::_SHOW_OBJECTIVE" then if O.fail then return 0 end O.n = (O.n or 0) + 1 local t = buffer.tostring(a[1]) table.insert(O.log, "+" .. string.sub(t, 1, #t - 1)) return O.n elseif n == "VISE::_CLEAR_OBJECTIVE" then table.insert(O.log, "-" .. a[1]) return true end
         if n == "VISE::_BANK_ROOM" then return B.room elseif n == "VISE::_GET_BANK_BALANCE" then assert(a[1] == 0) return B.has elseif n == "VISE::_BANK_CREDIT" then B.booked += 1 if B.late then B.due = a[1] elseif B.none then return 0 else B.has += a[1] end return a[1] end
         assert(n == "VISE::_GET_TEXT_LABEL" and a[1] == 77 and a[3] == 128) buffer.writestring(a[2], 0, label) return #label end } }
 local asks_, ready = 0, false vise.gameui = { picture_load = function(p, k) asks_ += 1 assert(p == "home_invasions/marlow.png" and k == "home_invasions_marlow") if ready then return "0xAB12" end return nil, "not yet" end }
@@ -37,4 +39,10 @@ B.late = true assert(pays({ n = 12, amount = 500 }) == "home_invasions:answer:pa
 B.room = 499 assert(pays({ n = 13, amount = 500 }) == "home_invasions:answer:refused:13" and B.booked == 2) B.room = -1 assert(pays({ n = 14, amount = 5 }) == "home_invasions:answer:refused:14" and B.booked == 2)
 B.room = 5000 B.none = true assert(pays({ n = 15, amount = 500 }) == "home_invasions:answer:refused:15" and B.has == 1436)
 P(nil) P({ n = 16 }) P({ n = 16, amount = 0 }) tick(0.1) assert(B.booked == 3)
+-- Zieltext: erscheint beim Wechsel, schweigt in Missionen, kommt danach wieder; ein fremder Text bleibt.
+local G = H["home_invasions:goal"] O = { log = {} } local function later() for _ = 1, 8 do tick(0.1) end end
+G({ text = "Finde die Kamera." }) later() assert(#O.log == 1 and O.log[1] == "+Finde die Kamera.") later() assert(#O.log == 1)
+O.mission = true later() assert(#O.log == 2 and O.log[2] == "-1") G({ text = "Heb dein Geld auf." }) later() assert(#O.log == 2) O.mission = false later() assert(O.log[3] == "+Heb dein Geld auf.")
+G({ text = "" }) later() assert(O.log[4] == "-2" and #O.log == 4) G({ text = 5 }) G(nil) later() assert(#O.log == 4)
+O.fail = true G({ text = "x" }) later() assert(#O.log == 4) O.fail = false
 spec.on_call(C) assert(sent[n + 2].t == "nc") f(nil) f({ items = 3 }) say("Handy-Skript: ok")

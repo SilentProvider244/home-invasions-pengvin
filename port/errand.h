@@ -55,6 +55,32 @@ inline Way way(bool carried, float metres, bool german) {
     return {start + end, start + (german ? ", Nähe {street}" : ", near {street}") + end,
             german ? "Weg markiert, " + about + ". Folge der pinken Linie auf der Karte bis zur pinken Tür." : "Way marked, " + about + ". Follow the pink line on the map to the pink door."};
 }
+// What is to be done now, as the game's missions say it: shown when it changes.
+enum class Goal { None, Go, Break, Find, Bring, Lose, Hand, GetOut, Money };
+inline const char* const kTheGerman[] = {"den Laptop", "die Videokamera", "die alte Kamera", "die Kamera", "das Notizbuch"};
+inline const char* const kTheEnglish[] = {"the laptop", "the video camera", "the old camera", "the camera", "the notebook"};
+static_assert(sizeof kTheGerman / sizeof *kTheGerman == size_t(kCount) && sizeof kTheEnglish / sizeof *kTheEnglish == size_t(kCount));
+inline std::string goal(Goal g, int thing, bool german) {
+    const std::string the = (german ? kTheGerman : kTheEnglish)[thing];
+    switch (g) {
+    case Goal::None: return "";
+    case Goal::Go: return german ? "Fahr zum markierten Haus." : "Go to the marked home.";
+    case Goal::Break: return german ? "Brich in das Haus ein." : "Break into the home.";
+    case Goal::Find: return german ? "Finde " + the + "." : "Find " + the + ".";
+    case Goal::Bring: return german ? "Bring " + the + " zur markierten Tür." : "Bring " + the + " to the marked door.";
+    case Goal::Lose: return german ? "Häng zuerst die Polizei ab." : "Lose the cops first.";
+    case Goal::Hand: return german ? "Gib " + the + " an der Tür ab." : "Hand over " + the + " at the door.";
+    case Goal::GetOut: return german ? "Steig aus und gib " + the + " an der Tür ab." : "Get out and hand over " + the + " at the door.";
+    case Goal::Money: return german ? "Heb dein Geld auf." : "Pick up your money.";
+    }
+    return "";
+}
+// near: within sight of the door, a little further once it was near, so that it does not go to and fro.
+inline Goal next(Stage is, bool led, bool inside, bool near, bool police, bool driving, bool money) {
+    if (is == Stage::None) return money ? Goal::Money : Goal::None;
+    if (is == Stage::Wanted) return inside ? Goal::Find : near ? Goal::Break : led ? Goal::Go : Goal::None;   // who has not asked for the way has only the message yet
+    return police ? Goal::Lose : !near ? Goal::Bring : driving ? Goal::GetOut : Goal::Hand;
+}
 inline int worth(Kind k) { return k == Kind::Rich ? 1100 : k == Kind::Shady ? 800 : k == Kind::Remote ? 450 : 500; }
 // The money, as the game's own bundles.
 inline std::vector<int> pay(Kind k, rules::Dice& d) {

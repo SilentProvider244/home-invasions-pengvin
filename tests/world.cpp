@@ -165,7 +165,7 @@ static bool play() {                                // true: all is done
         ents.erase(ents.begin()); next(13); return false;
     case 13:                                        // one bundle is picked up
         if (t < 500) return false;
-        CHECK(logged("job: money picked up") && logged(", 1 of ")); if (getenv("FILES")) { step = 12; return true; }   // a villa: one job is enough german = true; asks = true; stand(px + 700, py, pz - 1); next(7); return false;
+        CHECK(logged("job: money picked up") && logged(", 1 of ")); if (getenv("FILES")) { step = 12; return true; } /* a villa: one job is enough */ german = true; asks = true; stand(px + 700, py, pz - 1); next(7); return false;
     case 11:                                        // dead with it: gone, and nothing stays behind
         if (t < 500) return false;
         CHECK(logged("job: lost") && (phone ? wrote("verloren? Dann gibt es auch kein Geld", 0) : heard("Auftrag ist geplatzt")) && marks.empty() && !lined); dead = false; next(); return false;

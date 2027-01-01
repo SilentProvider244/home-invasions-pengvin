@@ -17,7 +17,8 @@ pub const COLOUR: u32 = 0x0490_DEB3;
 /// A little larger than the others, so that it covers the door that VI Interiors has at the same place.
 const SCALE: f32 = 1.3;
 const STYLE: u32 = hash(b"blip_style_objective");
-const PICTURE: u32 = hash(b"blip_key");
+/// A picture that the game has: with the name of one that it does not have, a mark is there and cannot be seen. VI Interiors has the same for its doors.
+const PICTURE: u32 = hash(b"blip_door");
 /// Has the radar show a mark only when it is near, and not at its edge. The large map shows it anyway.
 const SHORT_RANGE: u32 = hash(b"blip_modifier_short_range");
 

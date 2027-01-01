@@ -18,9 +18,9 @@ int main() {
     for (float m : {3.f, 47.f, 440.f, 994.f, 996.f, 1560.f, 9949.f}) for (bool carried : {false, true}) for (bool german : {false, true}) {
         const Way w = way(carried, m, german); CHECK(w.text.size() <= 240 && w.near_.size() + 42 - 8 <= 240 && w.near_.find("{street}") != std::string::npos && w.text.find("{") == std::string::npos);
     }
-    CHECK(way(false, 441, true).text == "Ist markiert. Das Haus ist etwa 440 m weg. Folge der pinken Linie auf dem Radar bis zum Schlüssel.");
+    CHECK(way(false, 441, true).text == "Ist markiert. Das Haus ist etwa 440 m weg. Folge der pinken Linie auf der Karte bis zur pinken Tür.");
     CHECK(way(true, 1560, true).near_.find("Die Tür ist etwa 1,6 km weg, Nähe {street}. Folge") != std::string::npos && way(false, 996, false).text.find("about 1.0 km away") != std::string::npos);
-    CHECK(way(false, 12, true).screen == "Weg markiert, keine 50 m. Folge der pinken Linie auf dem Radar bis zum Schlüssel." && way(false, 12, false).text.find("is less than 50 m away") != std::string::npos);
+    CHECK(way(false, 12, true).screen == "Weg markiert, keine 50 m. Folge der pinken Linie auf der Karte bis zur pinken Tür." && way(false, 12, false).text.find("is less than 50 m away") != std::string::npos);
     const Spot odd = before(1, 1, 1, 1, 0, 1); CHECK(std::isfinite(odd.x) && std::isfinite(odd.y));
     CHECK(letter(Letter::Banked, 0, true, 836) == "Hab ihn. Dein Geldbeutel ist voll, deshalb habe ich dir 836 $ aufs Konto geschickt. Ich melde mich wieder.");
     for (int l = 0; l < 6; ++l) for (int t = 0; t < kCount; ++t) for (bool german : {false, true}) {

@@ -29,6 +29,71 @@ const CHANGES: &[(&str, &str)] = &[
     ("        if (ENTITY::IS_ENTITY_DEAD(m)) { leave(); g_police = {}; continue; }\n", "        if (ENTITY::IS_ENTITY_DEAD(m)) { leave(); loseErrand(); g_police = {}; continue; }\n"),
 ];
 
+/// Puts rows at the end of one of the author's lists.
+fn append(text: &mut String, list: &str, rows: &str) {
+    let start = text.find(&format!(" {list}[] = {{\n")).unwrap_or_else(|| panic!("the author's code is another now: {list}"));
+    let end = start + text[start..].find("\n};").unwrap() + 1;
+    text.insert_str(end, rows);
+}
+
+/// The author's headers as they are, and with the villas of `port/villas.txt` in the lists of homes, places, doors and rooms.
+fn headers(root: &std::path::Path, out: &std::path::Path) {
+    let read = |name: &str| fs::read_to_string(root.join("upstream").join(name)).unwrap().replace("\r\n", "\n");
+    let count = |text: &str, list: &str| {
+        let from = text.find(&format!(" {list}[] = {{\n")).unwrap();
+        text[from..from + text[from..].find("\n};").unwrap()].lines().count() - 1
+    };
+    let [mut homes, mut places, mut rooms] = ["homes.h", "places.h", "rooms.h"].map(read);
+    let (mut next_place, mut next_sign) = (count(&places, "kPlaces"), count(&rooms, "kSigns"));
+    let mut rows: std::collections::BTreeMap<&str, String> = Default::default();
+    let villas = fs::read_to_string(root.join("port/villas.txt")).unwrap();
+    for villa in villas.split("\nhome ").skip(1) {
+        let mut lines = villa.lines();
+        let (name, size) = lines.next().unwrap().split_once(' ').unwrap();
+        let mut counts = [0usize; 2];
+        *rows.entry("kHomes").or_default() += &format!("    {{\"{name}\", Kind::Rich, {size}}},\n");
+        for line in lines {
+            let words: Vec<&str> = line.split(' ').collect();
+            match words[..] {
+                ["place", x, y, z, kind] => {
+                    counts[0] += 1;
+                    *rows.entry("kPlaces").or_default() += &format!("    {{{x}f, {y}f, {z}f, {kind}}},\n");
+                }
+                ["sign", x, y, z, good] => {
+                    counts[1] += 1;
+                    *rows.entry("kSigns").or_default() += &format!("    {{{x}f, {y}f, {z}f, {good}}},\n");
+                }
+                ["door", x, y, z] => *rows.entry("kDoors").or_default() += &format!("    {{\"{name}/17\", {x}f, {y}f, {z}f}},\n"),
+                _ => panic!("port/villas.txt: {line}"),
+            }
+        }
+        // As the author has the homes that were furnished anew: VI Interiors gives their ways out with the people.
+        *rows.entry("kPlacesOf").or_default() += &format!("    {{\"{name}/17\", {next_place}, {}}},\n", counts[0]);
+        *rows.entry("kSignsOf").or_default() += &format!("    {{\"{name}/17\", {next_sign}, {}}},\n", counts[1]);
+        next_place += counts[0];
+        next_sign += counts[1];
+    }
+    append(&mut homes, "kHomes", &rows["kHomes"]);
+    // The author has every rich home locked, and for the snap gun only. A villa is locked like any other home, as the setting of VI Interiors says, and
+    // can be broken into; or there would never be a job in one.
+    homes += "inline bool isVilla(const Home& h) { const auto starts = [&h](const char* with) { const char* name = h.name; while (*with && *name == *with) ++name, ++with; return !*with; }; return starts(\"int_home_ds_\") || starts(\"int_home_fi_\"); }\n";
+    for list in ["kPlaces", "kPlacesOf", "kDoors"] {
+        append(&mut places, list, &rows[list]);
+    }
+    for list in ["kSigns", "kSignsOf"] {
+        append(&mut rooms, list, &rows[list]);
+    }
+    for file in fs::read_dir(root.join("upstream")).unwrap().flatten().filter(|file| file.path().extension().is_some_and(|kind| kind == "h")) {
+        fs::copy(file.path(), out.join(file.file_name())).unwrap();
+    }
+    let (from, to) = ("f.pickOnly = d.chance(r.pickOnly);", "f.pickOnly = d.chance(r.pickOnly) && !isVilla(h);");
+    let rules = read("rules.h");
+    assert_eq!(rules.matches(from).count(), 1, "the author's code is another now: {from}");
+    for (name, text) in [("homes.h", homes), ("places.h", places), ("rooms.h", rooms), ("rules.h", rules.replacen(from, to, 1))] {
+        fs::write(out.join(name), text).unwrap();
+    }
+}
+
 fn main() {
     let root = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
@@ -41,13 +106,14 @@ fn main() {
         text = text.replacen(from, to, 1);
     }
     fs::write(out.join("homeinvasions.cpp"), text).unwrap();
+    headers(&root, &out);
     cc::Build::new()
         .cpp(true)
         .std("c++20")
         .opt_level(2)
         .cargo_metadata(false)
         .include(root.join("port"))
-        .include(root.join("upstream"))
+        .include(&out)
         .flag("-fvisibility=hidden")
         .flag("-fno-gnu-unique")
         .flag("-fno-strict-aliasing")

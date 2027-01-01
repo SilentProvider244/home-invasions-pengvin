@@ -67,7 +67,9 @@ void loseErrand() {                               // the player died with it
 struct Test { bool on = false; std::string home, to; uint64_t shownAt = 0; } g_test;   // a run that tries the mod out: test.txt names the two homes, and the job comes at once
 void findErrand() {
     const Vector3 p = where(me()); rules::Dice d{GetTickCount64() * 0x9E3779B97F4A7C15ull ^ g_book.seed};
-    auto good = [](const Known& k) { return !k.doors.empty() && k.home->kind != Kind::Squat && !k.facts.pickOnly && !g_book.empty(k.home->name); };
+    // Nobody knows yet whether a road leads to the villas on that island: there is loot, but no job.
+    auto island = [](const Known& k) { return !strncmp(k.home->name, "int_home_fi_", 12); };
+    auto good = [&](const Known& k) { return !k.doors.empty() && !island(k) && k.home->kind != Kind::Squat && !k.facts.pickOnly && !g_book.empty(k.home->name); };
     std::vector<const Known*> homes, doors;
     if (g_test.on) {
         const Known *home = homeNamed(g_test.home), *to = homeNamed(g_test.to); g_test.on = false;
@@ -77,7 +79,7 @@ void findErrand() {
     for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (good(k) && k.places->count > 3 && errand::fitsHome(std::hypot(at.x - p.x, at.y - p.y))) homes.push_back(&k); }
     if (homes.empty()) { g_errandNext = g_book.minutes + 2; return; }
     const Known* home = homes[size_t(d.between(0, int(homes.size()) - 1))]; const Vector3 h = doorOf(*home);
-    if (doors.empty()) for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (&k != home && !k.doors.empty() && k.home->kind != Kind::Squat && errand::fitsDoor(std::hypot(at.x - h.x, at.y - h.y))) doors.push_back(&k); }
+    if (doors.empty()) for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (&k != home && !k.doors.empty() && !island(k) && k.home->kind != Kind::Squat && errand::fitsDoor(std::hypot(at.x - h.x, at.y - h.y))) doors.push_back(&k); }
     if (doors.empty()) { g_errandNext = g_book.minutes + 2; return; }
     lead(false); unmark(); dropWanted();
     g_errand.is = errand::Stage::Wanted; g_errand.thing = d.between(0, errand::kCount - 1); g_errand.home = home->home->name; g_errand.to = doors[size_t(d.between(0, int(doors.size()) - 1))]->home->name; g_errand.since = g_book.minutes;

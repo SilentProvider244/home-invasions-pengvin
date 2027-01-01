@@ -7,9 +7,9 @@ namespace std::chrono { struct world_clock { using duration = nanoseconds; using
 #define steady_clock world_clock
 #include "../port/platform.cpp"
 #undef steady_clock
-#include "../upstream/vi_interiors.h"
-#include "../upstream/places.h"
-#include "../upstream/homes.h"
+#include "vi_interiors.h"
+#include "places.h"
+#include "homes.h"
 #include "../port/errand.h"
 #include "../port/marks.h"
 #include <set>
@@ -26,7 +26,7 @@ static long long& ms = std::chrono::world_clock::ms;
 struct Written { std::string text; int replies; bool again; }; static std::vector<Written> letters; static bool phone = false, wants_way = false; static Vector3 line; static bool lined = false; static int drawn = 0; static std::string told_way;
 static bool wrote(const char* what, int replies) { for (const Written& l : letters) if (l.text.find(what) != std::string::npos && l.replies == replies) return true; return false; }
 
-static const Door* doorOf(const char* n) { for (const Door& d : kDoors) if (!strcmp(d.name, n)) return &d; for (const Door& d : kDoors) if (std::string(d.name).rfind(n, 0) == 0) return &d; return nullptr; }
+static const Door* doorOf(const char* name) { const std::string made = std::string(name) + "/17"; for (const Door& d : kDoors) if (made == d.name && getenv("FILES")) return &d; for (const Door& d : kDoors) if (!strcmp(d.name, name)) return &d; for (const Door& d : kDoors) if (made == d.name) return &d; return nullptr; }
 static int api() { return 2; } static int count() { return int(sizeof kHomes / sizeof *kHomes); }
 static int name(int i, char* out, int size) { return snprintf(out, size_t(size), "%s", kHomes[i].name); }
 static int placeOf(int i, float* out) { const Door* d = doorOf(kHomes[i].name); if (!d) return 0; out[0] = d->x + 2; out[1] = d->y; out[2] = d->z; return 1; }
@@ -68,11 +68,11 @@ bool hi_give(const Entity*, uint32_t) { return false; }
 void hi_prompt(int, const char* t) { button = t; }
 int hi_play(const char*, const Vector3*, float, float) { return 0; } bool hi_stop(int) { return true; } bool hi_volume(int, float) { return true; }
 bool hi_key(int) { return false; } bool hi_focused() { return true; }
-int hi_setting(const char* n, int first) { const std::string s = n; return s == "jobs" || s == "glint" ? 1 : s == "safes" || s == "alarms" ? 0 : first; }
+int hi_setting(const char* n, int first) { const std::string s = n; return s == "jobs" || s == "glint" ? 1 : s == "safes" || s == "alarms" || (s == "dogs" && getenv("FILES")) ? 0 : first; }
 void* hi_interiors(const char* n) {
     static const std::map<std::string, void*> all = {{"ViInteriorsApi", (void*)api}, {"ViInteriorCount", (void*)count}, {"ViInteriorName", (void*)name}, {"ViInteriorPlace", (void*)placeOf}, {"ViPlayerInterior", (void*)playerIn}, {"ViInteriorPeople", (void*)people}, {"ViInteriorLocked", (void*)zero}};
     const auto i = all.find(n); return i == all.end() ? nullptr : i->second; }
-const char* hi_folder(int which) { return which ? "/nowhere" : folder.c_str(); }
+const char* hi_folder(int which) { return !which ? folder.c_str() : getenv("FILES") ? getenv("FILES") : "/nowhere"; }
 bool hi_german() { return german; }
 void hi_log(const char* l) { lines.push_back(l); if (strstr(l, "glint: light on")) glinted = true; if (getenv("SHOW")) std::printf("  %s\n", l); }
 bool hi_line(const Vector3* at) { if (!at) return lined = false; line = *at; ++drawn; return lined = true; } bool hi_lined() { return lined; }
@@ -165,7 +165,7 @@ static bool play() {                                // true: all is done
         ents.erase(ents.begin()); next(13); return false;
     case 13:                                        // one bundle is picked up
         if (t < 500) return false;
-        CHECK(logged("job: money picked up") && logged(", 1 of ")); german = true; asks = true; stand(px + 700, py, pz - 1); next(7); return false;
+        CHECK(logged("job: money picked up") && logged(", 1 of ")); if (getenv("FILES")) { step = 12; return true; }   // a villa: one job is enough german = true; asks = true; stand(px + 700, py, pz - 1); next(7); return false;
     case 11:                                        // dead with it: gone, and nothing stays behind
         if (t < 500) return false;
         CHECK(logged("job: lost") && (phone ? wrote("verloren? Dann gibt es auch kein Geld", 0) : heard("Auftrag ist geplatzt")) && marks.empty() && !lined); dead = false; next(); return false;

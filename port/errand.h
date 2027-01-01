@@ -36,7 +36,7 @@ inline std::string letter(Letter which, int thing, bool german) {
     switch (which) {
     case Letter::New: return german ? "Jemand will " + std::string(t.german) + ". " + it + " liegt in einem Haus in deiner Nähe, auf der großen Karte heißt es \"Einbruch-Auftrag\". Hol " + him + " und bring " + him + " mir."
                                     : "Somebody wants " + std::string(t.english) + ". It is in a home near you, marked \"Break-in job\" on the big map. Get it and bring it to me.";
-    case Letter::Taken: return german ? "Gut. Folge der pinken Linie und bring " + him + " zu der Tür an ihrem Ende. Steig dort aus, und keine Polizei. Dann liegt da dein Geld." : "Good. Follow the pink line and bring it to the door at its end. Get out there, and no police. Then your money lies there.";
+    case Letter::Taken: return german ? "Gut. Folge der pinken Linie und bring " + him + " zu der Tür an ihrem Ende. Steig dort aus, und keine Polizei. Dann liegt dein Geld dort vor der Tür am Boden, heb es auf." : "Good. Follow the pink line and bring it to the door at its end. Get out there, and no police. Then your money lies on the ground at that door, pick it up.";
     case Letter::Done: return german ? "Hab " + him + ". Dein Geld liegt an der Tür. Ich melde mich wieder." : "Got it. Your money lies by the door. I'll be in touch.";
     case Letter::Late: return german ? "Hat sich erledigt, die Sache war zu alt. Ich melde mich, wenn es was Neues gibt." : "Forget it, that took too long. I'll write when there is something new.";
     case Letter::Lost: return german ? "Du hast " + him + " verloren? Dann gibt es auch kein Geld. Nächstes Mal." : "You lost it? Then there is no money either. Next time.";

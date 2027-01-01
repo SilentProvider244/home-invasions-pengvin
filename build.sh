@@ -14,3 +14,4 @@ if objdump -d --no-show-raw-insn $made | grep -qE '%zmm|%k[0-7]|%[xy]mm(1[6-9]|2
     exit 1
 fi
 cp $made dist/home-invasions/
+cp -r scripts dist/home-invasions/

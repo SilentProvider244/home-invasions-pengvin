@@ -11,6 +11,8 @@ for name in PLAYER_PED_ID GET_ENTITY_COORDS GET_ENTITY_MODEL SET_ENTITY_COORDS_N
 done
 g++ -std=c++20 -g -w -fno-strict-aliasing -fsanitize=address,undefined -fno-sanitize=alignment -Iport -Iupstream "${hashes[@]}" "$PWD/$made" tests/world.cpp -o "$out/world" -lpthread
 for round in 1 2 3 4 5; do mkdir "$out/$round"; echo "seed $((round * 7919))" > "$out/$round/HomeInvasions.sav"; "$out/world" "$out/$round"; done | sort | uniq -c
+for round in 1 2 3 4 5; do mkdir "$out/p$round"; echo "seed $((round * 7919))" > "$out/p$round/HomeInvasions.sav"; PHONE=1 "$out/world" "$out/p$round"; done | grep -v "not in this" | sort | uniq -c
+for with in "" 1; do mkdir "$out/r$with"; echo "1 1 int_home_ss_27_house_03a int_home_ss_22_blue_pitched_house 0.0" > "$out/r$with/HomeInvasions.job"; RESUME=1 ${with:+env PHONE=1} "$out/world" "$out/r$with"; done
 mkdir "$out/t"; echo "seed 5" > "$out/t/HomeInvasions.sav"; TEST_JOB="int_home_ss_27_house_03a int_home_ss_22_blue_pitched_house" "$out/world" "$out/t" | head -1
 g++ -std=c++20 -g -w -fno-strict-aliasing -fsanitize=address,undefined -fno-sanitize=alignment -Iport -Iupstream "${hashes[@]}" "-DMADE=\"$PWD/$made\"" -c tests/door.cpp -o "$out/door.o"
 g++ -std=c++20 -g -w -fno-strict-aliasing -fsanitize=address,undefined -fno-sanitize=alignment -Iport -Iupstream port/platform.cpp "$out/door.o" -o "$out/door" -lpthread

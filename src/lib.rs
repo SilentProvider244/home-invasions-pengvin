@@ -2,6 +2,7 @@
 
 mod marks;
 mod notice;
+mod phone;
 mod sound;
 mod tasks;
 
@@ -132,6 +133,11 @@ fn settings(host: &Host) -> Vec<Setting> {
     }
     let about = "With the jobs switched on. Another one than the one you have, if you have not taken anything yet. / Wenn die Aufträge an sind. Ersetzt den jetzigen, solange du noch nichts genommen hast.";
     config.register_button("job_now", "Ask for a job now / Jetzt nach einem Auftrag fragen", about, asked, 0);
+    unsafe extern "C" fn way(_: usize, _: ConfigId) {
+        phone::WAY.store(true, Ordering::Relaxed);
+    }
+    let about = "Sets your waypoint to the home, or to the door where you hand the thing over. / Setzt deinen Wegpunkt zum Haus oder zu der Tür, an der du die Sache abgibst.";
+    config.register_button("job_way", "Show the way to the job / Weg zum Auftrag zeigen", about, way, 0);
     all
 }
 
@@ -164,6 +170,7 @@ impl NativeMod for HomeInvasions {
             }
         }
         host.events().subscribe(ANSWER, answered, 0).ok_or("PengVIn does not let the mod hear of VI Interiors")?;
+        phone::register(host);
         Ok(())
     }
 
@@ -182,6 +189,7 @@ impl NativeMod for HomeInvasions {
             }
         }
         if player_ready {
+            phone::tick();
             // SAFETY: the script thread; the author's script waits in its fiber meanwhile.
             unsafe { hi_frame() };
         }
@@ -338,9 +346,9 @@ extern "C" fn hi_folder(which: i32) -> *const c_char {
 }
 
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hi_mark(at: *const Vector3, name: *const c_char, is_far: bool) -> u32 {
+unsafe extern "C" fn hi_mark(at: *const Vector3, name: *const c_char) -> u32 {
     // SAFETY: a place and a text, on the script thread.
-    unsafe { marks::add(place(at), CStr::from_ptr(name), is_far) }
+    unsafe { marks::add(place(at), CStr::from_ptr(name)) }
 }
 
 #[unsafe(no_mangle)]
@@ -369,6 +377,18 @@ extern "C" fn hi_test() -> *const c_char {
 #[unsafe(no_mangle)]
 extern "C" fn hi_asked() -> bool {
     ASKED.swap(false, Ordering::Relaxed)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_way() -> bool {
+    phone::WAY.swap(false, Ordering::Relaxed)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hi_letter(words: *const c_char, replies: i32, again: bool) -> bool {
+    // SAFETY: a text, or null.
+    let words = (!words.is_null()).then(|| unsafe { text(words) });
+    phone::write(words.as_deref(), replies, again)
 }
 
 #[unsafe(no_mangle)]

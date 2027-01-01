@@ -16,5 +16,10 @@ int main() {
     CHECK(Errand::read(Errand{}.text().c_str()).is == Stage::None);
     for (int i = 0; i < 6; ++i) { const Spot s = before(10, 0, 4, 0, i, 6); CHECK(s.x > 10.7f && s.x < 10.8f && std::fabs(s.y) < .6f); if (i) CHECK(std::fabs(s.y - before(10, 0, 4, 0, i - 1, 6).y) > .19f); }
     const Spot odd = before(1, 1, 1, 1, 0, 1); CHECK(std::isfinite(odd.x) && std::isfinite(odd.y));
+    for (int l = 0; l < 5; ++l) for (int t = 0; t < kCount; ++t) for (bool german : {false, true}) {
+        const std::string s = letter(Letter(l), t, german); CHECK(!s.empty() && s.size() <= 240 && s.find("  ") == std::string::npos);
+    }
+    CHECK(letter(Letter::New, 0, true) == "Jemand will einen Laptop. Er liegt in einem Haus in deiner Nähe, auf der großen Karte heißt es \"Einbruch-Auftrag\". Hol ihn und bring ihn mir.");
+    CHECK(letter(Letter::Taken, 1, true).rfind("Gut. Bring sie zu der Tür", 0) == 0 && letter(Letter::Done, 4, true).rfind("Hab es. ", 0) == 0);
     CHECK(!fitsHome(100) && fitsHome(800) && !fitsHome(4000) && !fitsDoor(50) && fitsDoor(500));
 }

@@ -9,7 +9,9 @@ const DOES_BLIP_EXIST: u64 = 0xBF7F_4C4E_327D_05E8;
 const REMOVE_BLIP: u64 = 0xB855_5AB5_0D3C_3625;
 const BLIP_ADD_MODIFIER: u64 = 0x40E9_21D0_99D2_C9B5;
 const BLIP_SET_TEXT: u64 = 0x6D50_6409_F43F_5177;
+const SET_BLIP_SPRITE: u64 = 0xF812_ADA3_8B08_B2CD;
 const STYLE: u32 = hash(b"blip_style_objective");
+const PICTURE: u32 = hash(b"blip_key");
 /// Has the radar show a mark only when it is near, and not at its edge. The large map shows it anyway.
 const SHORT_RANGE: u32 = hash(b"blip_modifier_short_range");
 
@@ -51,11 +53,11 @@ unsafe extern "win64" fn no_words(_: *const Text, _: u32) -> *const c_char {
 
 static TEXT: [unsafe extern "win64" fn(*const Text, u32) -> *const c_char; 8] = [no_words, no_words, no_words, words, no_words, no_words, no_words, no_words];
 
-/// Puts a mark on the map; 0 if the game does not. `is_far`: it stays at the edge of the radar.
+/// Puts a mark on the map; 0 if the game does not. The radar shows it only when it is near: who wants it from afar asks for the way.
 ///
 /// # Safety
 /// On the script thread.
-pub unsafe fn add(at: [f32; 3], name: &CStr, is_far: bool) -> u32 {
+pub unsafe fn add(at: [f32; 3], name: &CStr) -> u32 {
     let [x, y, z] = at.map(|value| u64::from(value.to_bits()));
     let text = Text { functions: &raw const TEXT, words: name.as_ptr() };
     let value = TextValue { unused: [0; 3], text: &raw const text };
@@ -64,9 +66,8 @@ pub unsafe fn add(at: [f32; 3], name: &CStr, is_far: bool) -> u32 {
         let mark = call(BLIP_ADD_FOR_COORDS, &[u64::from(STYLE), x | y << 32, z]).map_or(0, |made| made[0] as u32);
         if mark != 0 {
             call(BLIP_SET_TEXT, &[u64::from(mark), &raw const value as u64]);
-            if !is_far {
-                call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(SHORT_RANGE)]);
-            }
+            call(SET_BLIP_SPRITE, &[u64::from(mark), u64::from(PICTURE), 0]);
+            call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(SHORT_RANGE)]);
         }
         mark
     }

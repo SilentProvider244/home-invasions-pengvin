@@ -20,7 +20,7 @@ bool hi_spawn(int, uint64_t, const Vector3*, float, Entity*) { return false; } b
 int hi_play(const char*, const Vector3*, float, float) { return 0; } bool hi_stop(int) { return true; } bool hi_volume(int, float) { return true; }
 bool hi_key(int) { return false; } bool hi_focused() { return true; } bool hi_german() { return false; } const char* hi_folder(int) { return "/nowhere"; }
 int hi_setting(const char* n, int first) { return std::string(n) == "who_is_home" ? told : first; } void* hi_interiors(const char*) { return nullptr; }
-uint32_t hi_mark(const Vector3*, const char*, bool) { return 1; } bool hi_marked(uint32_t) { return true; } void hi_unmark(uint32_t) {} const char* hi_test() { return ""; } bool hi_asked() { return false; }
+uint32_t hi_mark(const Vector3*, const char*) { return 1; } bool hi_way() { return false; } bool hi_letter(const char*, int, bool) { return false; } bool hi_marked(uint32_t) { return true; } void hi_unmark(uint32_t) {} const char* hi_test() { return ""; } bool hi_asked() { return false; }
 }
 static int bad = 0;
 static void door(const char* name, const Home& home, int people, bool asleep, const rules::Dog* dog, bool who, const char* expected) {

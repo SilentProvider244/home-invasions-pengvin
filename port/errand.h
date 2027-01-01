@@ -8,13 +8,13 @@
 #include "rules.h"
 
 namespace errand {
-struct Thing { const char *model, *english, *german, *takeEnglish, *takeGerman; };
+struct Thing { const char *model, *english, *german, *takeEnglish, *takeGerman, *it, *him; };   // it, him: German, as the thing is a he, a she or an it
 inline const Thing kThings[] = {
-    {"prop_am_laptop_01a", "a laptop", "einen Laptop", "TAKE LAPTOP", "LAPTOP NEHMEN"},
-    {"prop_am_camera_video_01a", "a video camera", "eine Videokamera", "TAKE VIDEO CAMERA", "VIDEOKAMERA NEHMEN"},
-    {"prop_am_camera_analog_01a", "an old camera", "eine alte Kamera", "TAKE CAMERA", "KAMERA NEHMEN"},
-    {"prop_am_camera_digital_01a", "a camera", "eine Kamera", "TAKE CAMERA", "KAMERA NEHMEN"},
-    {"prop_am_notebook_01a", "a notebook", "ein Notizbuch", "TAKE NOTEBOOK", "NOTIZBUCH NEHMEN"},
+    {"prop_am_laptop_01a", "a laptop", "einen Laptop", "TAKE LAPTOP", "LAPTOP NEHMEN", "Er", "ihn"},
+    {"prop_am_camera_video_01a", "a video camera", "eine Videokamera", "TAKE VIDEO CAMERA", "VIDEOKAMERA NEHMEN", "Sie", "sie"},
+    {"prop_am_camera_analog_01a", "an old camera", "eine alte Kamera", "TAKE CAMERA", "KAMERA NEHMEN", "Sie", "sie"},
+    {"prop_am_camera_digital_01a", "a camera", "eine Kamera", "TAKE CAMERA", "KAMERA NEHMEN", "Sie", "sie"},
+    {"prop_am_notebook_01a", "a notebook", "ein Notizbuch", "TAKE NOTEBOOK", "NOTIZBUCH NEHMEN", "Es", "es"},
 };
 constexpr int kCount = int(sizeof kThings / sizeof *kThings);
 enum class Stage { None, Wanted, Carried };
@@ -29,6 +29,20 @@ struct Errand {
         e.is = Stage(is); e.home = home; e.to = to; return e;
     }
 };
+// What Marlow writes on the phone. At most 240 bytes: the phone cuts off the rest.
+enum class Letter { New, Taken, Done, Late, Lost };
+inline std::string letter(Letter which, int thing, bool german) {
+    const Thing& t = kThings[thing]; const std::string it = t.it, him = t.him;
+    switch (which) {
+    case Letter::New: return german ? "Jemand will " + std::string(t.german) + ". " + it + " liegt in einem Haus in deiner Nähe, auf der großen Karte heißt es \"Einbruch-Auftrag\". Hol " + him + " und bring " + him + " mir."
+                                    : "Somebody wants " + std::string(t.english) + ". It is in a home near you, marked \"Break-in job\" on the big map. Get it and bring it to me.";
+    case Letter::Taken: return german ? "Gut. Bring " + him + " zu der Tür, die jetzt auf der Karte steht. Zu Fuß und ohne Polizei. Dort liegt dein Geld." : "Good. Bring it to the door that is on your map now. On foot, and without police. Your money lies there.";
+    case Letter::Done: return german ? "Hab " + him + ". Dein Geld liegt an der Tür. Ich melde mich wieder." : "Got it. Your money lies by the door. I'll be in touch.";
+    case Letter::Late: return german ? "Hat sich erledigt, die Sache war zu alt. Ich melde mich, wenn es was Neues gibt." : "Forget it, that took too long. I'll write when there is something new.";
+    case Letter::Lost: return german ? "Du hast " + him + " verloren? Dann gibt es auch kein Geld. Nächstes Mal." : "You lost it? Then there is no money either. Next time.";
+    }
+    return {};
+}
 inline int worth(Kind k) { return k == Kind::Rich ? 1100 : k == Kind::Shady ? 800 : k == Kind::Remote ? 450 : 500; }
 // The money, as the game's own bundles.
 inline std::vector<int> pay(Kind k, rules::Dice& d) {

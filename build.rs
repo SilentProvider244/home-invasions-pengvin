@@ -19,6 +19,9 @@ const CHANGES: &[(&str, &str)] = &[
     // It lies on the furniture, not above it.
     ("void stock(Visit& v) {\n", "void settle(Object& o, float on);\nvoid stock(Visit& v) {\n"),
     ("p.z + .05f, d.roll() * 6.28f)) logf(", "p.z + .05f, d.roll() * 6.28f)) settle(v.things.back().prop, p.z), logf("),
+    // Who is in, people or a dog, is told at the door only on wish. The dog can be heard either way.
+    ("    std::string t = !g_set.residents ? \"\"", "    const bool who = GetPrivateProfileIntW(L\"\", L\"who_is_home\", 0, L\"\") != 0;\n    std::string t = !who || !g_set.residents ? \"\""),
+    ("if (exists(v.pet.r.ped) && !v.pet.dead) { t += v.pet.dog->is", "if (exists(v.pet.r.ped) && !v.pet.dead) { if (who) t += v.pet.dog->is"),
     // What lies there can be lit up: port/extras.h.
     ("void script() {\n    for (int tries", "#include \"extras.h\"\n\nvoid script() {\n    for (int tries"),
     ("        whoIsOut();\n        tick(seconds);\n    }\n}\n}  // namespace\n", "        whoIsOut();\n        tick(seconds);\n        errands();\n        seeLoot();\n    }\n}\n}  // namespace\n\nextern \"C\" void hi_frame() { drawFrame(); }\n"),
@@ -59,6 +62,11 @@ fn main() {
         .file(out.join("homeinvasions.cpp"))
         .file(root.join("port/platform.cpp"))
         .compile("home_invasions_cpp");
+    // A libstdc++ for every processor, where that of the system is made for some only: see build.sh.
+    println!("cargo::rerun-if-env-changed=STDCXX_DIR");
+    if let Some(folder) = env::var_os("STDCXX_DIR") {
+        println!("cargo::rustc-cdylib-link-arg=-L{}", folder.display());
+    }
     for argument in ["-Wl,--whole-archive".to_owned(), out.join("libhome_invasions_cpp.a").display().to_string(), "-Wl,--no-whole-archive".into(), "-Wl,-Bstatic".into(), "-lstdc++".into(), "-Wl,-Bdynamic".into(), "-Wl,-z,defs".into()] {
         println!("cargo::rustc-cdylib-link-arg={argument}");
     }

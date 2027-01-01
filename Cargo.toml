@@ -1,7 +1,7 @@
 # Home Invasions on PengVIn: the author's code in upstream/, unchanged on disk, and what Windows and ViceHook give it in port/ and src/.
 [package]
 name = "home-invasions"
-version = "0.6.0-pengvin.8"
+version = "0.6.0-pengvin.9"
 edition = "2024"
 license = "MIT"
 publish = false

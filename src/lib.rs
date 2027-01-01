@@ -105,6 +105,7 @@ fn settings(host: &Host) -> Vec<Setting> {
         ("safes", "Safes / Tresore", "Some homes have one. / Manche Häuser haben einen.", true),
         ("alarms", "Alarms / Alarmanlagen", "Some homes have one. / Manche Häuser haben eine.", true),
         ("messages", "Messages / Hinweise", "Tips in the corner of the screen. / Hinweise in der Bildschirmecke.", true),
+        ("who_is_home", "Tell me who is home / Zeigen, wer zu Hause ist", "At the door, a tip tells of people and dogs inside. On in the original. / An der Tür verrät ein Hinweis Leute und Hunde im Haus. Im Original an.", false),
         ("door_icons", "Keep VI Interiors' doors on the map / Türen von VI Interiors auf der Karte lassen", later, false),
         ("debug", "Detailed log / Ausführliches Log", "Only to look for a fault. / Nur zur Fehlersuche.", false),
     ];

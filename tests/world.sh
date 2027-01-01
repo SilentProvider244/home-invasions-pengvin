@@ -1,14 +1,17 @@
 #!/bin/bash
-# Builds the script as the mod has it, with a small world instead of the game, and plays several jobs in it.
+# Builds the script as the mod has it, with a small world instead of the game, and plays several jobs in it. Then the tip at a door.
 set -e
 cd "$(dirname "$(readlink -f "$0")")/.."
 made=$(ls -t target/release/build/home-invasions*/*/out/homeinvasions.cpp target/release/build/home-invasions*/out/homeinvasions.cpp 2>/dev/null | head -1)
 out=$(mktemp -d)
 hashes=()
-for name in PLAYER_PED_ID GET_ENTITY_COORDS GET_ENTITY_MODEL SET_ENTITY_COORDS_NO_OFFSET DOES_ENTITY_EXIST IS_ENTITY_DEAD START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE GET_PLAYER_WANTED_LEVEL DRAW_LIGHT_WITH_RANGE GET_CLOCK_HOURS GET_CLOCK_YEAR GET_CLOCK_DAY_OF_MONTH; do
+for name in PLAYER_PED_ID GET_ENTITY_COORDS GET_ENTITY_MODEL SET_ENTITY_COORDS_NO_OFFSET DOES_ENTITY_EXIST IS_ENTITY_DEAD START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE GET_PLAYER_WANTED_LEVEL DRAW_LIGHT_WITH_RANGE GET_CLOCK_HOURS GET_CLOCK_YEAR GET_CLOCK_DAY_OF_MONTH IS_PED_USING_SCENARIO_HASH TASK_BARK; do
     hash=$(grep -oE " $name\(.*invoke<[A-Za-z0-9]+>\(0x[0-9A-Fa-f]+ull" upstream/natives.h | head -1 | grep -oE '0x[0-9A-Fa-f]+ull$')
     hashes+=("-DHASH_$name=$hash")
 done
-g++ -std=c++20 -g -w -fno-strict-aliasing -fsanitize=address,undefined -fno-sanitize=alignment -Iport -Iupstream "${hashes[@]}" "$made" tests/world.cpp -o "$out/world" -lpthread
+g++ -std=c++20 -g -w -fno-strict-aliasing -fsanitize=address,undefined -fno-sanitize=alignment -Iport -Iupstream "${hashes[@]}" "$PWD/$made" tests/world.cpp -o "$out/world" -lpthread
 for round in 1 2 3 4 5; do mkdir "$out/$round"; echo "seed $((round * 7919))" > "$out/$round/HomeInvasions.sav"; "$out/world" "$out/$round"; done | sort | uniq -c
 mkdir "$out/t"; echo "seed 5" > "$out/t/HomeInvasions.sav"; TEST_JOB="int_home_ss_27_house_03a int_home_ss_22_blue_pitched_house" "$out/world" "$out/t" | head -1
+g++ -std=c++20 -g -w -fno-strict-aliasing -fsanitize=address,undefined -fno-sanitize=alignment -Iport -Iupstream "${hashes[@]}" "-DMADE=\"$PWD/$made\"" -c tests/door.cpp -o "$out/door.o"
+g++ -std=c++20 -g -w -fno-strict-aliasing -fsanitize=address,undefined -fno-sanitize=alignment -Iport -Iupstream port/platform.cpp "$out/door.o" -o "$out/door" -lpthread
+ASAN_OPTIONS=detect_leaks=0 "$out/door"

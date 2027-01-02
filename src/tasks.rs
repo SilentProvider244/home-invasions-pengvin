@@ -28,6 +28,11 @@ const UNLOCK: usize = 0x4D9_DAB0;
 /// The game's functions that hold on to a task and let go of it: `(holder of 16 bytes, task)`.
 const PIN: usize = 0x381_A110;
 const UNPIN: usize = 0x205_D410;
+/// Gives what one wears a name of 12 bytes, for the native that makes a person: `(where to, model, outfit)`.
+const OUTFIT: usize = 0x279_46F0;
+const OUTFIT_START: [u8; 16] = [0x56, 0x48, 0x83, 0xEC, 0x20, 0x48, 0x89, 0xCE, 0x48, 0xB8, 0, 0, 0, 0, 0, 0];
+/// That name for whatever the game likes.
+const ANY_OUTFIT: [u64; 2] = [0, 0xFF0F_0403];
 const MOST_FRAMES: u32 = 300;
 /// State of a task that is done.
 const IS_DONE: u64 = 5;
@@ -180,14 +185,28 @@ fn cells([x, y, z]: [f32; 3]) -> [u64; 2] {
     [u64::from(x.to_bits()) | u64::from(y.to_bits()) << 32, u64::from(z.to_bits())]
 }
 
+/// What the game calls an outfit of a model; any, if it cannot be asked.
+unsafe fn outfit_of(model: u64, outfit: u32) -> [u64; 2] {
+    let Some(host) = host().filter(|_| outfit != 0) else { return ANY_OUTFIT };
+    let (function, mut starts, mut name) = (host.title_base() + OUTFIT, [0; 16], [0u64; 4]);
+    if !read(function, &mut starts) || starts != OUTFIT_START {
+        return ANY_OUTFIT;
+    }
+    // SAFETY: the game's own function for this, on its script thread; it writes 12 bytes.
+    let done = unsafe { host.memory().call_win64(function, &[name.as_mut_ptr() as u64, model, u64::from(outfit)]) }.is_ok();
+    if done && name[0] as u32 == outfit { [name[0], name[1] & 0xFFFF_FFFF] } else { ANY_OUTFIT }
+}
+
 /// Makes a person, which takes a few frames.
 ///
 /// # Safety
 /// In the mod's fiber on the script thread, as the two below.
-pub unsafe fn spawn_ped(model: u64, at: [f32; 3], heading: f32, seen: bool) -> Option<[u64; 2]> {
+pub unsafe fn spawn_ped(model: u64, at: [f32; 3], heading: f32, seen: bool, outfit: u32) -> Option<[u64; 2]> {
     let ([a, b], number) = (cells(at), number_or_say(&[PED_TASK])?);
-    // As ViceHook asks for it: a colour of -15793149, and flags as the game's own scripts give them.
-    let values = [model, a, b, u64::from(heading.to_bits()), 1, 0, 1, 0, 0, u64::from(-15_793_149i32 as u32), 1, 0, 0, number];
+    // SAFETY: the caller's.
+    let [wears, more] = unsafe { outfit_of(model, outfit) };
+    // As ViceHook asks for it, with flags as the game's own scripts give them.
+    let values = [model, a, b, u64::from(heading.to_bits()), 1, 0, 1, 0, wears, more, 1, 0, 0, number];
     // SAFETY: the caller's; the values are what the native takes.
     unsafe {
         let task = call(CREATE_PED, &values)?[0] as usize;

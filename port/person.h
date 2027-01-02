@@ -46,15 +46,15 @@ bool standsAt(const Known& to, Vector3& spot, float& heading) {
     }
     return false;
 }
-// The game draws face and clothes out of a dozen or two and lets nobody choose. So one after the other is made, unseen and from far away, until it is the
-// man of the picture; he is kept, still unseen, until the player comes near.
-constexpr int kDraws = 60; Ped g_cast{}; int g_draws = 0; bool g_his = false;
+// Face and clothes go together, and the model has some dozens of them. He is made as the man of the picture, unseen and from far away, and looked at. If the game
+// gave somebody else, it is asked again; he is kept, still unseen, until the player comes near.
+constexpr int kDraws = 6; Ped g_cast{}; int g_draws = 0; bool g_his = false;
 void dropCast() { if (exists(g_cast)) remove(g_cast); g_cast = Ped{}; g_his = false; g_draws = 0; }
 void castMan(const Vector3& door) {
     if (exists(g_cast)) { if (g_his || g_draws >= kDraws) return; remove(g_cast); } else g_his = false;
     g_cast = Ped{}; if (g_draws >= kDraws) g_draws = 0;                                       // the one that was kept is gone: once more
     Vector3 at = door; at.z += 1.f; Ped ped{};
-    if (!hi_spawn(2, modelKey(kMarlow.model), &at, 0.f, &ped) || !exists(ped)) { g_manNext = GetTickCount64() + 1500; return; }
+    if (!hi_cast(modelKey(kMarlow.model), kMarlow.outfit, &at, &ped) || !exists(ped)) { g_manNext = GetTickCount64() + 1500; return; }
     ENTITY::FREEZE_ENTITY_POSITION(ped, TRUE); PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, TRUE); g_cast = ped; ++g_draws;
     const uint32_t came = uint32_t(vh::invoke<Hash>(0xC876053467457493ull, ped)); g_his = came == kMarlow.outfit;
     if (g_his || g_draws == kDraws) logf("marlow comes as %08X, number %d to turn up", came, g_draws);

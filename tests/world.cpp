@@ -70,7 +70,8 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
     }
 }
 void hi_toast(const char* t) { said.push_back(t); }
-bool hi_spawn(int kind, uint64_t model, const Vector3* at, float, Entity* out) { if (kind == 2) ++draws; const uint64_t e[2] = {++last, 1}; ents[last] = {at->x, at->y, at->z, model}; memcpy(static_cast<void*>(out), e, 16); return true; }
+bool hi_spawn(int, uint64_t model, const Vector3* at, float, Entity* out) { const uint64_t e[2] = {++last, 1}; ents[last] = {at->x, at->y, at->z, model}; memcpy(static_cast<void*>(out), e, 16); return true; }
+bool hi_cast(uint64_t model, uint32_t outfit, const Vector3* at, Entity* out) { ++draws; CHECK(outfit == 0x145665C6u); return hi_spawn(1, model, at, 0, out); }
 bool hi_give(const Entity*, uint32_t) { return false; }
 void hi_prompt(int, const char* t) { button = t; }
 int hi_play(const char*, const Vector3*, float, float) { return 0; } bool hi_stop(int) { return true; } bool hi_volume(int, float) { return true; }
@@ -164,7 +165,7 @@ static bool person() {
     case 2:
         if (how == 4) { if (t < 9000) return false; CHECK(ents.empty() && logged("marlow has no place")); stand(d->x - 1.5f, d->y, d->z); next(30); return false; }
         if (t < (how == 8 ? 20000 : 6000)) return false;
-        CHECK(logged(how == 8 ? "as somebody else" : "himself") && draws == (how == 8 ? 60 : 4)); CHECK(logged("marlow waits at") && ents.size() == 1 && voices.empty()); id = ents.begin()->first; hx = ents[id].x; hy = ents[id].y;
+        CHECK(logged(how == 8 ? "as somebody else" : "himself") && draws == (how == 8 ? 6 : 4)); CHECK(logged("marlow waits at") && ents.size() == 1 && voices.empty()); id = ents.begin()->first; hx = ents[id].x; hy = ents[id].y;
         { const float away = std::hypot(hx - d->x, hy - d->y); CHECK(away > 1.5f && away < 2.6f && std::fabs(ents[id].z - 1.f - (pz - 1.f)) < 1.3f); }
         if (how == 5) { mission = true; next(50); return false; }
         if (how == 2) wanted = 1; if (how == 3) struckByMe = true; if (how == 7) room_ = 100;

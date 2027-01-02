@@ -4,7 +4,7 @@ struct Looks { const char* model; uint32_t outfit; };   // outfit: as the game n
 constexpr Looks kMarlow = {"a_m_y_aa_skatewear_casual_mixed_mid_00", 0x145665C6u};   // the man of the picture in the phone
 enum class Meet { None, Waits, Greets, Takes, Pays, Leaves };
 struct Man {
-    Ped ped{}; Meet is = Meet::None; std::string door; uint64_t since = 0, turnAt = 0; bool turned = false, paidOut = false; Vector3 at; marlow::Mouth mouth; int thing = 0;
+    Ped ped{}; Meet is = Meet::None; std::string door; uint64_t since = 0, turnAt = 0, seenAt = 0; int shown = 0; bool turned = false, paidOut = false; Vector3 at; marlow::Mouth mouth; int thing = 0;
 } g_man;
 int g_lastLine = 0, g_manTries = 0; uint64_t g_manNext = 0; std::string g_manFor;
 bool wantsMan() { return GetPrivateProfileIntW(L"", L"marlow", 1, L"") != 0; }
@@ -73,7 +73,7 @@ void bringMan() {
     g_manNext = GetTickCount64() + 700; ++g_manTries; Vector3 spot; float heading = 0;
     if (!standsAt(*to, spot, heading)) { if (g_manTries == 10) logf("marlow has no place at this door: the money will lie there"); return; }
     const Ped ped = g_cast; const bool his = g_his; g_cast = Ped{}; g_his = false; g_draws = 0;
-    g_man = {}; g_man.ped = ped; g_man.is = Meet::Waits; g_man.door = g_errand.to; g_man.thing = g_errand.thing; g_man.since = now(); g_man.at = spot;
+    g_man = {}; g_man.ped = ped; g_man.is = Meet::Waits; g_man.door = g_errand.to; g_man.thing = g_errand.thing; g_man.since = now(); g_man.seenAt = now() + 500; g_man.at = spot;
     ENTITY::FREEZE_ENTITY_POSITION(ped, FALSE); ENTITY::SET_ENTITY_COORDS_NO_OFFSET(ped, spot, FALSE, FALSE, FALSE, 0.f); ENTITY::SET_ENTITY_HEADING(ped, heading); ENTITY::SET_ENTITY_VISIBLE(ped, TRUE);
     TASK::TASK_START_SCENARIO_IN_PLACE_HASH(ped, kPhone, -1, TRUE, 0, 0.f, FALSE);
     logf("marlow waits at %.2f %.2f %.2f, %s, the player is %.0f m away", spot.x, spot.y, spot.z, his ? "himself" : "as somebody else", d);
@@ -92,6 +92,9 @@ void keepMan() {                                  // every look of the mod, job 
         logf("job: the player hurt him"); say(both("You attacked Marlow. The job is off.", "Du hast Marlow angegriffen. Der Auftrag ist geplatzt.")); return endErrand(errand::kNext);
     }
     if (g_man.is == Meet::Pays && !silent() && !hi_mission()) return;                     // the job is done, he finishes what he says
+    if (now() >= g_man.seenAt && g_man.shown < 5 && !ENTITY::IS_ENTITY_VISIBLE(g_man.ped)) {
+        ++g_man.shown; g_man.seenAt = now() + 500; ENTITY::SET_ENTITY_VISIBLE(g_man.ped, TRUE); logf("marlow was not seen: shown again, %d", g_man.shown);
+    }
     if (g_errand.is != errand::Stage::Carried || g_errand.to != g_man.door || hi_mission() || !wantsMan()) return manLeaves(false);
     if (PLAYER::GET_PLAYER_WANTED_LEVEL(me()) > 0) { if (d < 25.f && !g_bank) speak(marlow::When::Police, true), manLeaves(true); return; }
     if (d < 9.f && !PED::IS_PED_IN_ANY_VEHICLE(me(), TRUE, FALSE, FALSE)) {

@@ -211,7 +211,10 @@ pub unsafe fn spawn_ped(model: u64, at: [f32; 3], heading: f32, seen: bool, outf
     unsafe {
         let task = call(CREATE_PED, &values)?[0] as usize;
         let made = finish(task).filter(|made| *made != [0; 2])?;
-        call(SET_ENTITY_VISIBLE, &[made[0], made[1], u64::from(seen)]);
+        // The game makes them unseen. To hide them once more would count twice, and then to show them once is not enough.
+        if seen {
+            call(SET_ENTITY_VISIBLE, &[made[0], made[1], 1]);
+        }
         Some(made)
     }
 }

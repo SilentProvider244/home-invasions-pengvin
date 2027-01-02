@@ -22,7 +22,7 @@ struct Ent { float x, y, z; uint64_t model; }; static std::map<uint64_t, Ent> en
 static std::string log_, button, folder; static std::vector<std::string> lines, said;
 struct Mark { Vector3 at; std::string name; bool isFar; }; static std::map<uint32_t, Mark> marks; static uint32_t lastMark = 0;
 static bool gamesLine = false, mission = false, drives = false;
-static int draws = 0; static bool struckByMe = false, manDead = false, walled = false; static int runs = 0, wanders = 0, cashAsked = 0, cashFor = 0, cashSays = 0; static std::vector<int> voices; static std::vector<std::string> subs;
+static int draws = 0, shownTimes = 0; static bool struckByMe = false, manDead = false, walled = false; static int runs = 0, wanders = 0, cashAsked = 0, cashFor = 0, cashSays = 0; static std::vector<int> voices; static std::vector<std::string> subs;
 static int lights = 0, settled = 0; static float from[4], to[4]; static std::set<std::string> unknown;
 static long long& ms = std::chrono::world_clock::ms;
 struct Written { std::string text; int replies; bool again; }; static std::vector<Written> letters; static bool phone = false, wants_way = false; static Vector3 line; static bool lined = false; static int drawn = 0; static std::string told_way;
@@ -42,6 +42,8 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
     case HASH_DOES_ENTITY_EXIST: r[0] = c[0] == 1 || ents.count(c[0]); return true;
     case HASH_IS_ENTITY_DEAD: r[0] = c[0] == 1 ? dead : manDead; return true;
     case 0xC876053467457493ull: r[0] = draws >= 4 && atoi(getenv("MAN")) != 8 ? 0x145665C6u : 0x5B4BF3B0u; return true;
+    case 0x805BFB3500369134ull: r[0] = shownTimes >= 2; return true;              // as if it took two
+    case 0x37B27ED0E86B4B03ull: if (c[2]) ++shownTimes; else CHECK(!"hidden once more"); return true;
     case 0xEEBC537984918413ull: r[0] = struckByMe; return true;
     case 0x9202831602BAE8A5ull: ++runs; return true;
     case 0xD8B095E444631F88ull: ++wanders; return true;
@@ -167,6 +169,7 @@ static bool person() {
         if (t < (how == 8 ? 20000 : 6000)) return false;
         CHECK(logged(how == 8 ? "as somebody else" : "himself") && draws == (how == 8 ? 6 : 4)); CHECK(logged("marlow waits at") && ents.size() == 1 && voices.empty()); id = ents.begin()->first; hx = ents[id].x; hy = ents[id].y;
         { const float away = std::hypot(hx - d->x, hy - d->y); CHECK(away > 1.5f && away < 2.6f && std::fabs(ents[id].z - 1.f - (pz - 1.f)) < 1.3f); }
+        CHECK(shownTimes == 2);
         if (how == 5) { mission = true; next(50); return false; }
         if (how == 2) wanted = 1; if (how == 3) struckByMe = true; if (how == 7) room_ = 100;
         pz = ents[id].z; px = hx + (how == 2 ? 15.f : 1.5f); py = hy; drives = how == 1; next(how == 2 ? 20 : how == 3 ? 40 : 3); return false;

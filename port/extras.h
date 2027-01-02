@@ -47,7 +47,7 @@ void keepBeam() {
     const Known* k = g_errand.is == errand::Stage::None || g_led ? nullptr : homeNamed(g_errand.home);
     bool want = false; Vector3 at{}; const Vector3 p = where(me());
     if (k) at = doorOf(*k), want = g_vi.PlayerInterior() != k->vi;
-    want = want && g_leads && std::hypot(at.x - p.x, at.y - p.y) < (on ? 70.f : 60.f);
+    const float far_ = std::hypot(at.x - p.x, at.y - p.y); want = want && g_leads && far_ < (on ? 70.f : 60.f) && far_ > (on ? 6.f : 8.f);   // who stands in it sees nothing but pink
     if (on && (!want || is.x != at.x || is.y != at.y)) hi_beam(nullptr), on = false;
     if (!want || on || GetTickCount64() < at_) return;
     at_ = GetTickCount64() + 2000; on = hi_beam(&at); is = at; static bool told = false; if (!told) told = true, logf(on ? "job: a light is at the door" : "job: the game made no light");

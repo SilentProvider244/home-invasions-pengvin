@@ -125,7 +125,9 @@ static bool resume() {
     case 5: CHECK(locks.size() == 1); px += 90000; if (t < 500) return false; asks = true; next(6); return false;      // nothing near here: he is told, and the job stands
     case 6: if (t < 2500) return false; CHECK(marks.size() == 1 && letters.empty() && heard("No other job near you") && told_way.find("No other job near you") == 0 && locks.size() == 1); { const Vector3 a = marks.begin()->second.at; stand(a.x - 900, a.y, a.z); } next(7); return false;
     case 7: if (t < 2500) return false; home = kHomes[*locks.begin()].name; asks = true; next(8); return false;
-    case 8: if (t < 4500) return false; CHECK(marks.size() == 1 && locks.size() == 1 && kHomes[*locks.begin()].name != home && logged("is open again")); return asked;   // another home, and the one before is as it was
+    case 8: if (t < 4500) return false; CHECK(marks.size() == 1 && locks.size() == 1 && kHomes[*locks.begin()].name != home && logged("is open again") && !beam); { const Door* d = doorOf(kHomes[*locks.begin()].name); stand(d->x - 30, d->y, d->z); } next(9); return false;   // another home, and the one before is as it was
+    case 9: { if (t < 3000) return false; CHECK(beam); const Door* d = doorOf(kHomes[*locks.begin()].name); stand(d->x - 3, d->y, d->z); next(10); return false; }   // the light is for finding it, not for standing in
+    case 10: if (t < 3000) return false; CHECK(!beam); return asked;
     }
     return false;
 }
@@ -251,4 +253,4 @@ static bool play() {                                // true: all is done
     return false;
 }
 extern "C" bool hi_wait(uint32_t wait) { ms += std::max<uint32_t>(wait, 16); hi_frame(); return !(getenv("LOAD") ? reload() : getenv("MAN") ? person() : getenv("BANK") ? full() : getenv("RESUME") ? resume() : play()); }
-int main(int, char** v) { folder = v[1]; phone = getenv("PHONE"); CHECK(hi_start()); hi_script(); if (getenv("MAN")) { std::printf("marlow in person, %s%s: ok\n", getenv("MAN"), phone ? ", on the phone" : ""); return 0; } if (getenv("LOAD")) { std::puts("a save loaded inside a home: ok"); return 0; } if (getenv("BANK")) { std::printf("a full wallet, the account %s: ok\n", !phone ? "cannot be asked" : atoi(getenv("BANK")) == 1 ? "takes it" : "does not"); return 0; } if (getenv("RESUME")) { CHECK(step == 8); std::printf("a job that was still open: ok\n"); return 0; } CHECK(step == 12); std::printf("a job from the call to the money, and one that was lost%s: ok\n", phone ? ", on the phone" : ""); for (const std::string& u : unknown) std::printf("not in this world: %s\n", u.c_str()); }
+int main(int, char** v) { folder = v[1]; phone = getenv("PHONE"); CHECK(hi_start()); hi_script(); if (getenv("MAN")) { std::printf("marlow in person, %s%s: ok\n", getenv("MAN"), phone ? ", on the phone" : ""); return 0; } if (getenv("LOAD")) { std::puts("a save loaded inside a home: ok"); return 0; } if (getenv("BANK")) { std::printf("a full wallet, the account %s: ok\n", !phone ? "cannot be asked" : atoi(getenv("BANK")) == 1 ? "takes it" : "does not"); return 0; } if (getenv("RESUME")) { CHECK(step == 10); std::printf("a job that was still open: ok\n"); return 0; } CHECK(step == 12); std::printf("a job from the call to the money, and one that was lost%s: ok\n", phone ? ", on the phone" : ""); for (const std::string& u : unknown) std::printf("not in this world: %s\n", u.c_str()); }

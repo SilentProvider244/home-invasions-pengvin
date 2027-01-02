@@ -15,22 +15,24 @@ const SET_BLIP_SCALE: u64 = 0x84D0_5DA8_2C78_BBE9;
 pub const COLOUR: u32 = 0x0490_DEB3;
 /// One of the game's own rules for marks: what is drawn on it is golden. The native that gives a mark another colour does nothing here.
 const GOLDEN: u32 = 0x1AD0_5544;
-/// The style of the game's own homes, and of VI Interiors' doors: with [`SHORT_RANGE`] it is never at the edge of the radar, as one of a mission is when it is near.
+/// The style of the game's own homes, and of VI Interiors' doors.
 const HOME: u32 = hash(b"blip_style_safehouse");
 /// A house, as the game has it for homes of its own.
 const HOUSE: u32 = hash(b"blip_house");
 /// A little larger than the others, so that it covers the door that VI Interiors has at the same place.
 const SCALE: f32 = 1.3;
 const STYLE: u32 = hash(b"blip_style_objective");
-/// What the game's own missions give the place to drive to: with it come the route in a car, the point on the radar, and the arrow over the place
-/// with the distance under it. It has a look of its own, so nothing of it is changed here.
+/// What the game's own missions give the place to drive to: with it come the route in a car, the point on the radar, and the arrow over the place.
+/// The distance under that arrow comes only with a mission. It has a look of its own, so nothing of it is changed here.
 const DESTINATION: u32 = hash(b"blip_style_objective_parking_spot");
 /// The place is on the ground; the arrow is for what is above it.
 const ABOVE: f32 = 1.0;
 /// A picture that the game has: with the name of one that it does not have, a mark is there and cannot be seen. VI Interiors has the same for its doors.
 const PICTURE: u32 = hash(b"blip_door");
-/// Has the radar show a mark only when it is near, and not at its edge. The large map shows it anyway.
+/// Has the radar show a mark only when it is near, then at its edge too. The large map shows it anyway.
 const SHORT_RANGE: u32 = hash(b"blip_modifier_short_range");
+/// Keeps a mark off the radar: what is near but not in its picture would stick to its edge.
+const LARGE_MAP: u32 = hash(b"blip_modifier_pause_map_only");
 
 /// The game's 32-bit hash of a name in small letters.
 pub const fn hash(name: &[u8]) -> u32 {
@@ -79,7 +81,7 @@ pub enum Look {
     Villa,
 }
 
-/// Puts a mark on the map; 0 if the game does not. The radar shows it only when it is near, unless it is the one that the player is led to.
+/// Puts a mark on the map; 0 if the game does not. The radar shows it only when it is near, unless it is the one that the player is led to; a villa never.
 ///
 /// # Safety
 /// On the script thread.
@@ -104,7 +106,7 @@ pub unsafe fn add(mut at: [f32; 3], name: &CStr, look: Look) -> u32 {
                 call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(GOLDEN)]);
             }
             call(SET_BLIP_SCALE, &[u64::from(mark), u64::from(SCALE.to_bits())]);
-            call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(SHORT_RANGE)]);
+            call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(if look == Look::Villa { LARGE_MAP } else { SHORT_RANGE })]);
         }
         mark
     }
@@ -138,6 +140,7 @@ mod tests {
         assert_eq!((HOME, HOUSE), (0xFA79_D23F, 0x9386_A142));
         // Read from a mission of the game while it led to a place.
         assert_eq!((STYLE, DESTINATION), (0x1857_A152, 0x7137_B254));
+        assert_eq!((LARGE_MAP, SHORT_RANGE), (0xB170_E8AF, 0x5252_1B55));
         assert_eq!((hash(b"blip_modifier_short_range"), hash(b"blip_style_safehouse")), (0x5252_1B55, 0xFA79_D23F));
     }
 

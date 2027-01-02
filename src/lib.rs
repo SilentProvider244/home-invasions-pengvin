@@ -130,11 +130,11 @@ fn settings(host: &Host) -> Vec<Setting> {
     ] {
         all.extend(config.register_int(name, label, about, first, 0, most, step, None, 0).map(|id| Setting { name, id, kind: Kind::Number }));
     }
-    let about = "A yellow house on the large map for each of the fourteen villas, and on the radar when you are near. Gone while there is nothing left in one. Not in the original. / Ein gelbes Haus auf der großen Karte für jede der vierzehn Villen, und auf dem Radar in der Nähe. Weg, solange dort nichts mehr zu holen ist.";
+    let about = "A yellow house on the large map for each of the fourteen villas, never on the radar. Gone while there is nothing left in one. Not in the original. / Ein gelbes Haus auf der großen Karte für jede der vierzehn Villen, nie auf dem Radar. Weg, solange dort nichts mehr zu holen ist.";
     all.extend(config.register_bool("villa_marks", "Villas on the map / Villen auf der Karte", about, true, None, 0).map(|id| Setting { name: "villa_marks", id, kind: Kind::Switch }));
     let about = "Somebody wants a certain thing out of a certain home and pays for it at another door. Not in the original. / Jemand will etwas Bestimmtes aus einem bestimmten Haus und bezahlt dafür an einer anderen Tür. Gibt es im Original nicht.";
     all.extend(config.register_bool("jobs", "Break-in jobs / Einbruch-Aufträge", about, false, None, 0).map(|id| Setting { name: "jobs", id, kind: Kind::Switch }));
-    let about = "The pink line to a job, when you ask for the way, and the arrow with the distance over its door, as in the game's missions. Off while one of those is on. / Die pinke Linie zum Auftrag, wenn du nach dem Weg fragst, und der Pfeil mit der Entfernung über der Tür, wie in den Missionen des Spiels. Solange eine davon läuft, bleibt beides aus.";
+    let about = "The pink line to a job, when you ask for the way, and the arrow over its door, as in the game's missions. Off while one of those is on. / Die pinke Linie zum Auftrag, wenn du nach dem Weg fragst, und der Pfeil über der Tür, wie in den Missionen des Spiels. Solange eine davon läuft, bleibt beides aus.";
     all.extend(config.register_bool("job_line", "Way to the job, as in missions / Weg zum Auftrag wie in Missionen", about, true, None, 0).map(|id| Setting { name: "job_line", id, kind: Kind::Switch }));
     let about = "With the jobs switched on: he waits at the door, takes the thing and pays you in cash. Off: your money lies at the door. / Wenn die Aufträge an sind: Er wartet an der Tür, nimmt die Ware und bezahlt dich bar. Aus: Dein Geld liegt an der Tür.";
     all.extend(config.register_bool("marlow", "Meet Marlow in person / Marlow persönlich treffen", about, true, None, 0).map(|id| Setting { name: "marlow", id, kind: Kind::Switch }));

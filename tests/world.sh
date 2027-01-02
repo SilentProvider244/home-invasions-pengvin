@@ -14,6 +14,7 @@ for round in 1 2 3 4 5; do mkdir "$out/$round"; echo "seed $((round * 7919))" > 
 for round in 1 2 3 4 5; do mkdir "$out/p$round"; echo "seed $((round * 7919))" > "$out/p$round/HomeInvasions.sav"; PHONE=1 "$out/world" "$out/p$round"; done | grep -v "not in this" | sort | uniq -c
 for with in "" 1; do mkdir "$out/r$with"; echo "1 1 int_home_ss_27_house_03a int_home_ss_22_blue_pitched_house 0.0" > "$out/r$with/HomeInvasions.job"; RESUME=1 ${with:+env PHONE=1} "$out/world" "$out/r$with"; done
 for with in "PHONE=1 BANK=1" "PHONE=1 BANK=2" "BANK=2"; do folder=$out/b${with//[ =]/}; mkdir "$folder"; echo "2 0 int_home_ss_27_house_03a int_home_ss_22_blue_pitched_house 0.0" > "$folder/HomeInvasions.job"; env $with "$out/world" "$folder"; done
+mkdir "$out/l"; echo "seed 5" > "$out/l/HomeInvasions.sav"; LOAD=1 "$out/world" "$out/l"
 mkdir "$out/t"; echo "seed 5" > "$out/t/HomeInvasions.sav"; TEST_JOB="int_home_ss_20_house_07 int_home_ss_22_blue_pitched_house" "$out/world" "$out/t" | head -1
 # With INTERIORS, the folder of VI Interiors, a job in every villa of port/villas.txt, and back to the one before.
 if [ -d "$INTERIORS" ]; then last=$(grep ^home port/villas.txt | tail -1 | cut -d' ' -f2); for home in $(grep ^home port/villas.txt | cut -d' ' -f2); do mkdir "$out/v$home"; echo "seed 5" > "$out/v$home/HomeInvasions.sav"; FILES=$INTERIORS TEST_JOB="$home $last" "$out/world" "$out/v$home" | head -1 | sed "s/^/$home: /"; last=$home; done; fi

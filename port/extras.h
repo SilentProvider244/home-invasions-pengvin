@@ -56,7 +56,7 @@ std::vector<int> g_wage; int g_bank = 0; bool g_full = false; uint64_t g_bankAt 
 void endErrand(double next) { g_wage.clear(); g_bank = 0; g_full = false; dropWanted(); lead(false); unmark(); g_errand = {}; g_errandNext = g_book.minutes + next; keepErrand(); }
 // On the phone, where it can be read again; on the screen only if this game has no phone for it.
 void write(errand::Letter which, const std::string& short_, int replies, bool again = false, int dollars = 0) {
-    const std::string text = errand::letter(which, g_errand.thing, hi_german(), dollars); const bool phone = hi_letter(text.c_str(), replies, again);
+    const std::string text = errand::letter(which, g_errand.thing, hi_german(), dollars, g_leads); const bool phone = hi_letter(text.c_str(), replies, again);
     logf("marlow%s: %s", again ? " (again)" : phone ? "" : " (no phone)", text.c_str()); if (!phone && !again) say(short_.c_str());
 }
 void showWay(bool phone) {                        // the way that the player asked for
@@ -64,7 +64,7 @@ void showWay(bool phone) {                        // the way that the player ask
     if (!k) { const char* none = both("You have no job right now.", "Du hast gerade keinen Auftrag."); if (phone) hi_told(none, nullptr, nullptr); return say(none); }
     const Vector3 at = doorOf(*k), p = where(me()); const float far_ = std::hypot(at.x - p.x, at.y - p.y);
     lead(false); lead(true); logf("job: the way to %.2f %.2f %.2f, %.0f m", at.x, at.y, at.z, far_);
-    const errand::Way w = errand::way(carried, far_, hi_german()); say(w.screen.c_str()); if (phone) hi_told(w.text.c_str(), w.near_.c_str(), &at);
+    const errand::Way w = errand::way(carried, far_, hi_german(), g_leads); say(w.screen.c_str()); if (phone) hi_told(w.text.c_str(), w.near_.c_str(), &at);
 }
 void lockWanted();
 void remindErrand() {                             // a save was loaded, or the game started, with a job still open
@@ -90,11 +90,19 @@ bool canBreak(const Known& k) {
     for (const char* n : never) if (!strcmp(n, k.home->name)) return false;
     return true;
 }
+std::string g_ourLock;                            // the home that was locked for a job, and was open before
+void giveBack() {                                 // once the job is another one or none: open again, but never with the player near, who would count as the one who broke it
+    if (g_ourLock.empty() || (g_errand.is == errand::Stage::Wanted && g_errand.home == g_ourLock) || (g_v && g_ourLock == g_v->k->home->name)) return;
+    const Known* k = homeNamed(g_ourLock); g_ourLock.clear();
+    if (k && g_vi.Unlock && g_vi.Locked && g_vi.Locked(k->vi) == 1) logf("job: %s is %s", k->home->name, g_vi.Unlock(k->vi) ? "open again" : "still locked");
+}
 void lockWanted() {                               // when the job comes, and again when a save was loaded or the game started; never while the player is at the door, who may have broken it just now
+    giveBack();
     if (g_errand.is != errand::Stage::Wanted || !g_vi.Lock || !g_vi.Locked) return;
     const Known* k = homeNamed(g_errand.home); if (!k || !canBreak(*k) || g_vi.Locked(k->vi) == 1) return;
     const Vector3 at = doorOf(*k), p = where(me()); if (std::hypot(at.x - p.x, at.y - p.y) < 80.f) return;
-    logf("job: %s was open, %s", k->home->name, g_vi.Lock(k->vi) ? "it is locked now" : "and cannot be locked");
+    const bool done = g_vi.Lock(k->vi) != 0; if (done) g_ourLock = k->home->name;
+    logf("job: %s was open, %s", k->home->name, done ? "it is locked now" : "and cannot be locked");
 }
 void findErrand() {
     const Vector3 p = where(me()); rules::Dice d{GetTickCount64() * 0x9E3779B97F4A7C15ull ^ g_book.seed};
@@ -107,7 +115,7 @@ void findErrand() {
         if (!home || !to) return logf("test: no such home");
         g_test.shownAt = 1; homes = {home}; doors = {to};
     } else
-    for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (good(k) && k.places->count > 3 && errand::fitsHome(std::hypot(at.x - p.x, at.y - p.y))) homes.push_back(&k); }
+    for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (good(k) && g_errand.home != k.home->name && k.places->count > 3 && errand::fitsHome(std::hypot(at.x - p.x, at.y - p.y))) homes.push_back(&k); }
     if (homes.empty()) { g_errandNext = g_book.minutes + 2; return; }
     const Known* home = homes[size_t(d.between(0, int(homes.size()) - 1))]; const Vector3 h = doorOf(*home);
     if (doors.empty()) for (const Known& k : g_homes) { const Vector3 at = doorOf(k); if (&k != home && !k.doors.empty() && !island(k) && k.home->kind != Kind::Squat && errand::fitsDoor(std::hypot(at.x - h.x, at.y - h.y))) doors.push_back(&k); }
@@ -206,9 +214,11 @@ void keepGoal() {                                 // every look of the mod, job 
     errand::Goal is = errand::next(g_errand.is, g_led, k && g_vi.PlayerInterior() == k->vi, near_, PLAYER::GET_PLAYER_WANTED_LEVEL(me()) > 0, PED::IS_PED_IN_ANY_VEHICLE(me(), TRUE, FALSE, FALSE), money);
     if (g_full || g_bank || !GetPrivateProfileIntW(L"", L"jobs", 0, L"")) is = errand::Goal::None;       // he is told something else now
     if (is != coming) coming = is, since = GetTickCount64();
+    static bool sent = true; static uint64_t again = 0;    // just after the start the phone is not there yet
+    if (!sent && is == shown && GetTickCount64() >= again) again = GetTickCount64() + 3000, sent = hi_goal(errand::goal(shown, thing, hi_german()).c_str());
     if (is == shown || GetTickCount64() - since < 700) return;
     shown = is; const std::string text = errand::goal(is, thing, hi_german()); if (!text.empty()) logf("goal: %s", text.c_str());
-    if (!hi_goal(text.c_str()) && !text.empty()) say(text.c_str());
+    sent = hi_goal(text.c_str()); again = GetTickCount64() + 3000; if (!sent && !text.empty()) say(text.c_str());
 }
 // The villas are on the map with a mark of their own, over the door that VI Interiors has there; but not while one is emptied, or has the mark of a job.
 void keepVillas() {
@@ -222,6 +232,10 @@ void keepVillas() {
         if (!want || (marks[i] && hi_marked(marks[i]))) continue;
         Vector3 p = where(&k); p.z = k.at[2]; marks[i] = hi_mark(&p, both("Villa: rich house", "Villa: reiche Beute"), 2);
     }
+}
+void notNow(const char* text) {                   // on the phone too: an answer there takes the choices away, and with a job open they come again
+    say(text); const Known* k = g_errand.is == errand::Stage::None ? nullptr : homeNamed(g_errand.is == errand::Stage::Carried ? g_errand.to : g_errand.home);
+    if (k) { const Vector3 at = doorOf(*k); hi_told(text, text, &at); } else hi_told(text, nullptr, nullptr);
 }
 void errands() {                                  // every look of the mod
     if (!g_errandRead) {
@@ -244,14 +258,18 @@ void errands() {                                  // every look of the mod
         if (payMark && (!lies || !hi_marked(payMark))) hi_unmark(payMark), payMark = 0;
         if (lies && !payMark) payMark = hi_mark(&g_paySpot, both("Your money", "Dein Geld"), g_leads);
     }
-    keepBeam();
+    keepBeam(); giveBack();
     const bool asked = hi_asked(); const int way = hi_way();
     static bool first = true; if (first) first = false, remindErrand();
     if (!GetPrivateProfileIntW(L"", L"jobs", 0, L"")) { if (g_errand.is != errand::Stage::None) endErrand(errand::kFirst); return; }
-    if (asked && g_errand.is == errand::Stage::Carried) say(both("You still have something to bring. It is marked on your map.", "Du musst noch etwas abliefern. Die Tür ist auf der Karte markiert."));
-    else if (asked && g_v && g_v->inside) say(both("Not in here. Step outside first.", "Nicht hier drin. Geh erst nach draußen."));
-    else if (asked) { findErrand(); if (g_errand.is == errand::Stage::None) say(both("No job near you right now.", "Gerade gibt es in deiner Nähe keinen Auftrag.")); }
-    else if (g_errand.is == errand::Stage::None && g_book.minutes >= g_errandNext && !(g_v && g_v->inside) && PLAYER::GET_PLAYER_WANTED_LEVEL(me()) == 0) findErrand();
+    if (asked && g_errand.is == errand::Stage::Carried) notNow(both("You still have something to bring. It is marked on your map.", "Du musst noch etwas abliefern. Die Tür ist auf der Karte markiert."));
+    else if (asked && g_v && g_v->inside) notNow(both("Not in here. Step outside first.", "Nicht hier drin. Geh erst nach draußen."));
+    else if (asked) {
+        const errand::Errand old = g_errand; findErrand();
+        if (g_errand.is == errand::Stage::None) notNow(both("No job near you right now.", "Gerade gibt es in deiner Nähe keinen Auftrag."));
+        else if (g_errand.home == old.home) notNow(both("No other job near you right now. The one you have still stands.", "Gerade gibt es in deiner Nähe keinen anderen Auftrag. Dein jetziger gilt weiter."));
+    }
+    else if (g_errand.is == errand::Stage::None && !hi_mission() && g_book.minutes >= g_errandNext && !(g_v && g_v->inside) && PLAYER::GET_PLAYER_WANTED_LEVEL(me()) == 0) findErrand();
     if (way) showWay(way == 2);
     if (g_errand.is == errand::Stage::None) return;
     remind(); keepLine();

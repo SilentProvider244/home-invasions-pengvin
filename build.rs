@@ -25,6 +25,9 @@ const CHANGES: &[(&str, &str)] = &[
     // What lies there can be lit up: port/extras.h.
     ("void script() {\n    for (int tries", "#include \"extras.h\"\n\nvoid script() {\n    for (int tries"),
     ("        whoIsOut();\n        tick(seconds);\n    }\n}\n}  // namespace\n", "        whoIsOut();\n        tick(seconds);\n        errands();\n        keepGoal();\n        keepVillas();\n        seeLoot();\n    }\n}\n}  // namespace\n\nextern \"C\" void hi_frame() { drawFrame(); }\n"),
+    // Loaded at the keypad: the camera and the player are as before. Loaded close by: what is missing now was not taken.
+    ("            if (g_v) { for (Thing& o : g_v->things) remove(o.prop);", "            if (g_v) { padOff(*g_v); takeButton(*g_v); for (Thing& o : g_v->things) remove(o.prop);"),
+    ("    for (Thing& t : v.things) if (settled && !t.taken && !exists(t.prop)) {\n", "    if (g_resumed && settled && now() - g_resumed < 20000) {\n        int lost = 0, there = 0; for (const Thing& t : v.things) if (!t.taken) ++(exists(t.prop) ? there : lost);\n        if (lost >= 2 && !there) { g_resumed = 0; logf(\"a save was loaded here\"); v.taken = 0; v.alarm.on = false; for (Thing& t : v.things) t.taken = true; return leave(); }\n    }\n    for (Thing& t : v.things) if (settled && !t.taken && !exists(t.prop)) {\n"),
     ("logf(\"a save was loaded\"); continue;", "logf(\"a save was loaded\"); remindErrand(); continue;"),
     ("        if (ENTITY::IS_ENTITY_DEAD(m)) { leave(); g_police = {}; continue; }\n", "        if (ENTITY::IS_ENTITY_DEAD(m)) { leave(); loseErrand(); g_police = {}; continue; }\n"),
 ];

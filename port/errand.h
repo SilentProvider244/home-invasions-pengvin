@@ -31,12 +31,13 @@ struct Errand {
 };
 // What Marlow writes on the phone. At most 240 bytes: the phone cuts off the rest.
 enum class Letter { New, Taken, Done, Banked, Late, Lost };
-inline std::string letter(Letter which, int thing, bool german, int dollars = 0) {
+inline std::string letter(Letter which, int thing, bool german, int dollars = 0, bool line = true) {   // line: whether there is one on the map
     const Thing& t = kThings[thing]; const std::string it = t.it, him = t.him;
     switch (which) {
     case Letter::New: return german ? "Jemand will " + std::string(t.german) + ". " + it + " liegt in einem Haus in deiner Nähe, auf der Karte \"Einbruch-Auftrag\". Die Tür ist zu, da musst du einbrechen. Hol " + him + " und bring " + him + " mir."
                                     : "Somebody wants " + std::string(t.english) + ". It is in a home near you, \"Break-in job\" on the map. The door is locked, so you have to break in. Get it and bring it to me.";
-    case Letter::Taken: return german ? "Gut. Folge der pinken Linie und bring " + him + " zu der Tür an ihrem Ende. Steig dort aus, und keine Polizei. Dann liegt dein Geld dort vor der Tür am Boden, heb es auf." : "Good. Follow the pink line and bring it to the door at its end. Get out there, and no police. Then your money lies on the ground at that door, pick it up.";
+    case Letter::Taken: if (!line) return german ? "Gut. Bring " + him + " zu der Tür, die auf deiner Karte als \"Auftrag: abgeben\" markiert ist. Steig dort aus, und keine Polizei. Dann liegt dein Geld dort am Boden." : "Good. Bring it to the door that your map calls \"Job: hand it over\". Get out there, and no police. Then your money lies there on the ground.";
+        return german ? "Gut. Folge der pinken Linie und bring " + him + " zu der Tür an ihrem Ende. Steig dort aus, und keine Polizei. Dann liegt dein Geld dort vor der Tür am Boden, heb es auf." : "Good. Follow the pink line and bring it to the door at its end. Get out there, and no police. Then your money lies on the ground at that door, pick it up.";
     case Letter::Done: return german ? "Hab " + him + ". Dein Geld liegt an der Tür. Ich melde mich wieder." : "Got it. Your money lies by the door. I'll be in touch.";
     case Letter::Banked: return german ? "Hab " + him + ". Dein Geldbeutel ist voll, deshalb habe ich dir " + std::to_string(dollars) + " $ aufs Konto geschickt. Ich melde mich wieder." : "Got it. Your wallet is full, so I sent $" + std::to_string(dollars) + " to your account. I'll be in touch.";
     case Letter::Late: return german ? "Hat sich erledigt, die Sache war zu alt. Ich melde mich, wenn es was Neues gibt." : "Forget it, that took too long. I'll write when there is something new.";
@@ -46,11 +47,15 @@ inline std::string letter(Letter which, int thing, bool german, int dollars = 0)
 }
 // What the player hears who asked for the way: on the phone, and in short on the screen. The script on the phone puts the street's name in, if there is one.
 struct Way { std::string text, near_, screen; };
-inline Way way(bool carried, float metres, bool german) {
+inline Way way(bool carried, float metres, bool german, bool line = true) {
     char far_[32]; const int tens = int(metres / 10.f + .5f) * 10;
     if (tens >= 1000) std::snprintf(far_, sizeof far_, german ? "%d,%d km" : "%d.%d km", (tens + 50) / 1000, (tens + 50) % 1000 / 100); else std::snprintf(far_, sizeof far_, "%d m", tens < 50 ? 50 : tens);
     const std::string about = german ? std::string(tens < 50 ? "keine " : "etwa ") + far_ : std::string(tens < 50 ? "less than " : "about ") + far_;
     const std::string start = german ? std::string("Ist markiert. ") + (carried ? "Die Tür" : "Das Haus") + " ist " + about + " weg" : std::string("It's marked. The ") + (carried ? "door" : "home") + " is " + about + " away";
+    if (!line) {                                  // in a mission of the game, or if it is switched off
+        const std::string map = german ? std::string(". Auf der Karte heißt es \"") + (carried ? "Auftrag: abgeben" : "Einbruch-Auftrag") + "\"." : std::string(". Your map calls it \"") + (carried ? "Job: hand it over" : "Break-in job") + "\".";
+        return {start + map, start + (german ? ", Nähe {street}" : ", near {street}") + map, (german ? "Weg: " : "The way: ") + about + map};
+    }
     const std::string end = german ? ". Folge der pinken Linie auf der Karte bis zur pinken Tür." : ". Follow the pink line on the map to the pink door.";
     return {start + end, start + (german ? ", Nähe {street}" : ", near {street}") + end,
             german ? "Weg markiert, " + about + ". Folge der pinken Linie auf der Karte bis zur pinken Tür." : "Way marked, " + about + ". Follow the pink line on the map to the pink door."};

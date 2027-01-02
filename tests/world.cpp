@@ -31,7 +31,7 @@ static const Door* doorOf(const char* name) { const std::string made = std::stri
 static int api() { return 2; } static int count() { return int(sizeof kHomes / sizeof *kHomes); }
 static int name(int i, char* out, int size) { return snprintf(out, size_t(size), "%s", kHomes[i].name); }
 static int placeOf(int i, float* out) { const Door* d = doorOf(kHomes[i].name); if (!d) return 0; out[0] = d->x + 2; out[1] = d->y; out[2] = d->z; return 1; }
-static int playerIn() { return inside; } static int people(int, ViPed*, int) { return 0; } static int zero(int) { return 0; } static int wasLocked = -1; static int lockIt(int i) { wasLocked = i; return 1; }
+static int playerIn() { return inside; } static int people(int, ViPed*, int) { return 0; } static int zero(int) { return 0; } static int wasLocked = -1; static std::set<int> locks; static int isLocked(int i) { return getenv("RESUME") && locks.count(i); } static int lockIt(int i) { wasLocked = i; locks.insert(i); return 1; } static int unlockIt(int i) { return int(locks.erase(i)); }
 
 extern "C" {
 bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
@@ -72,7 +72,7 @@ int hi_play(const char*, const Vector3*, float, float) { return 0; } bool hi_sto
 bool hi_key(int) { return false; } bool hi_focused() { return true; }
 int hi_setting(const char* n, int first) { const std::string s = n; return s == "jobs" || s == "glint" ? 1 : s == "safes" || s == "alarms" || (s == "dogs" && getenv("FILES")) ? 0 : first; }
 void* hi_interiors(const char* n) {
-    static const std::map<std::string, void*> all = {{"ViInteriorsApi", (void*)api}, {"ViInteriorCount", (void*)count}, {"ViInteriorName", (void*)name}, {"ViInteriorPlace", (void*)placeOf}, {"ViPlayerInterior", (void*)playerIn}, {"ViInteriorPeople", (void*)people}, {"ViInteriorLocked", (void*)zero}, {"ViInteriorLock", (void*)lockIt}};
+    static const std::map<std::string, void*> all = {{"ViInteriorsApi", (void*)api}, {"ViInteriorCount", (void*)count}, {"ViInteriorName", (void*)name}, {"ViInteriorPlace", (void*)placeOf}, {"ViPlayerInterior", (void*)playerIn}, {"ViInteriorPeople", (void*)people}, {"ViInteriorLocked", (void*)isLocked}, {"ViInteriorLock", (void*)lockIt}, {"ViInteriorUnlock", (void*)unlockIt}};
     const auto i = all.find(n); return i == all.end() ? nullptr : i->second; }
 const char* hi_folder(int which) { return !which ? folder.c_str() : getenv("FILES") ? getenv("FILES") : "/nowhere"; }
 bool hi_german() { return german; }
@@ -83,7 +83,7 @@ int64_t hi_room() { return room_; } bool hi_bank(int n, int a) { if (!phone) ret
 static bool atEdge = false;
 static std::map<uint32_t, std::string> villas;
 static std::map<uint32_t, Vector3> pays; static bool beam = false; static Vector3 beamAt;
-static std::vector<std::string> goals; bool hi_goal(const char* t) { if (!goals.empty()) CHECK(goals.back() != t); goals.push_back(t); return true; }
+static std::vector<std::string> goals; static long long goalsFrom = 0; bool hi_goal(const char* t) { if (ms < goalsFrom) return false; if (!goals.empty()) CHECK(goals.back() != t); goals.push_back(t); return true; }
 static bool goalWas(const char* de, const char* en) { return !goals.empty() && goals.back().find(german ? de : en) == 0; }
 bool hi_beam(const Vector3* at) { if (!at) return beam = false; CHECK(!beam); beamAt = *at; return beam = true; }
 uint32_t hi_mark(const Vector3* at, const char* n, int led) { if (led == 2) { CHECK(std::string(n) == (german ? "Villa: reiche Beute" : "Villa: rich house")); villas[++lastMark] = n; return lastMark; } if (!strcmp(n, german ? "Dein Geld" : "Your money")) { CHECK(led == !mission); pays[++lastMark] = *at; return lastMark; } const std::string s = n; atEdge = led; marks[++lastMark] = {*at, n, s == "Job: hand it over" || s == "Auftrag: abgeben"}; if (!marks[lastMark].isFar) CHECK(s == (german ? "Einbruch-Auftrag" : "Break-in job")); return lastMark; }
@@ -111,11 +111,15 @@ static bool resume() {
     case 2: { if (t < 2500) return false; const Vector3 a = marks.begin()->second.at; CHECK(drawn == 1 && lined && atEdge && said.size() == 1 && heard("Way marked, about ") && told_way.find("It's marked. The home is about ") == 0 && std::hypot(line.x - a.x, line.y - a.y) < 30); drives = gamesLine = true; next(20); return false; }
     case 20: if (t < 4500) return false; CHECK(!lined && atEdge && marks.size() == 1 && logged("in a car the game leads")); drives = false; next(21); return false;   // in a car the game's own line, on foot this one
     case 21: if (t < 4500) return false; CHECK(lined && atEdge); mission = true; next(22); return false;
-    case 22: if (t < 4500) return false; CHECK(!lined && !atEdge && !beam && marks.size() == 1 && logged("is not shown now")); drives = true; next(23); return false;   // a mission of the game leads somewhere itself
-    case 23: if (t < 4500) return false; CHECK(!lined && !atEdge); mission = drives = gamesLine = false; next(24); return false;
+    case 22: if (t < 4500) return false; CHECK(!lined && !atEdge && !beam && marks.size() == 1 && logged("is not shown now")); drives = true; wants_way = true; next(23); return false;   // a mission of the game leads somewhere itself
+    case 23: if (t < 4500) return false; CHECK(!lined && !atEdge && told_way.find("Your map calls it \"Break-in job\".") != std::string::npos && heard("Your map calls it") && !heard("pink")); mission = drives = gamesLine = false; next(24); return false;
     case 24: if (t < 6500) return false; CHECK(lined && atEdge && marks.size() == 1 && logged("is shown again")); lined = false; ms += 5000; px += 300; next(3); return false;
     case 3: if (t < 9000) return false; CHECK(logged("a save was loaded") && said.size() == 1 && heard(open) && letters.empty() && marks.size() == 1 && !lined && !atEdge); asks = true; next(); return false;
-    case 4: if (t < 2500) return false; CHECK(marks.size() == 1 && (phone ? said.empty() && wrote("Somebody wants ", 2) && !letters[0].again : heard("A job: somebody wants"))); asked = 1; return asked;
+    case 4: if (t < 2500) return false; CHECK(marks.size() == 1 && (phone ? said.empty() && wrote("Somebody wants ", 2) && !letters[0].again : heard("A job: somebody wants"))); asked = 1; next(5); return false;
+    case 5: CHECK(locks.size() == 1); px += 90000; if (t < 500) return false; asks = true; next(6); return false;      // nothing near here: he is told, and the job stands
+    case 6: if (t < 2500) return false; CHECK(marks.size() == 1 && letters.empty() && heard("No other job near you") && told_way.find("No other job near you") == 0 && locks.size() == 1); { const Vector3 a = marks.begin()->second.at; stand(a.x - 900, a.y, a.z); } next(7); return false;
+    case 7: if (t < 2500) return false; home = kHomes[*locks.begin()].name; asks = true; next(8); return false;
+    case 8: if (t < 4500) return false; CHECK(marks.size() == 1 && locks.size() == 1 && kHomes[*locks.begin()].name != home && logged("is open again")); return asked;   // another home, and the one before is as it was
     }
     return false;
 }
@@ -123,8 +127,8 @@ static bool resume() {
 static bool full() {
     const long long t = ms - stepAt; const int bank = atoi(getenv("BANK")); const Door* d = doorOf("int_home_ss_22_blue_pitched_house");
     switch (step) {
-    case 0: room_ = 100; stand(d->x - 600, d->y, d->z); next(); return false;
-    case 1: if (t < 9000) return false; stand(d->x - 1.5f, d->y, d->z); next(); return false;
+    case 0: goalsFrom = ms + 5000; room_ = 100; stand(d->x - 600, d->y, d->z); next(); return false;
+    case 1: if (t < 9000) return false; CHECK(goalWas("Bring ", "Bring ") && goals.size() == 1); stand(d->x - 1.5f, d->y, d->z); next(); return false;   // told again, once the phone was there
     case 2:
         if (t < 1500) return false;
         CHECK(ents.empty() && !logged("job: done") && logged("the wallet has room for $100"));
@@ -140,11 +144,25 @@ static bool full() {
     }
     return false;
 }
+// A save is loaded in a home: all that lay there is gone at once, and nobody took it.
+static bool reload() {
+    const long long t = ms - stepAt; const Door* d = doorOf("int_home_ss_20_house_07"); CHECK(!step || t < 60000);
+    switch (step) {
+    case 0: stand(d->x - 1.5f, d->y, d->z); next(); return false;
+    case 1: if (t < 2000) return false; for (int i = 0; i < count(); ++i) if (!strcmp(kHomes[i].name, "int_home_ss_20_house_07")) inside = i; px += 3; next(); return false;
+    case 2: if (t < 6000) return false; CHECK(ents.size() >= 2); ents.clear(); ms += 5000; next(); return false;
+    case 3: if (t < 20000) return false; CHECK(logged("a save was loaded here") && !logged("taken:")); { static int was = 0; was = inside; inside = -1; px -= 3; if (ents.empty()) lines.clear(), home = std::to_string(was); } next(); return false;
+    case 4: if (t < 2000) return false; inside = atoi(home.c_str()); px += 3; next(); return false;                  // out and in again: there it lies, as before
+    case 5: if (t < 6000) return false; CHECK(ents.size() >= 2 && !logged("emptied before")); return true;
+    }
+    return false;
+}
 static bool play() {                                // true: all is done
     const long long t = ms - stepAt; CHECK(t < 20 * 60000); static int lineFrom = 0;
     switch (step) {
     case 0: { const Door* d = doorOf("int_home_ss_20_house_07"); stand(d->x - 600, d->y, d->z); next(); return false; }
     case 1: case 7:                                 // the first comes by itself, the later ones when asked
+        if (step == 1 && !getenv("TEST_JOB")) { mission = t < 5 * 60000; CHECK(!mission || marks.empty()); }      // he does not write in the middle of a mission
         if (marks.empty()) return false;
         CHECK(pays.empty() && !beam);                   // the money of the one before is left behind
         CHECK(!lined); lineFrom = drawn;       // only who asks is shown the way to the home
@@ -187,5 +205,5 @@ static bool play() {                                // true: all is done
     }
     return false;
 }
-extern "C" bool hi_wait(uint32_t wait) { ms += std::max<uint32_t>(wait, 16); hi_frame(); return !(getenv("BANK") ? full() : getenv("RESUME") ? resume() : play()); }
-int main(int, char** v) { folder = v[1]; phone = getenv("PHONE"); CHECK(hi_start()); hi_script(); if (getenv("BANK")) { std::printf("a full wallet, the account %s: ok\n", !phone ? "cannot be asked" : atoi(getenv("BANK")) == 1 ? "takes it" : "does not"); return 0; } if (getenv("RESUME")) { CHECK(step == 4); std::printf("a job that was still open: ok\n"); return 0; } CHECK(step == 12); std::printf("a job from the call to the money, and one that was lost%s: ok\n", phone ? ", on the phone" : ""); for (const std::string& u : unknown) std::printf("not in this world: %s\n", u.c_str()); }
+extern "C" bool hi_wait(uint32_t wait) { ms += std::max<uint32_t>(wait, 16); hi_frame(); return !(getenv("LOAD") ? reload() : getenv("BANK") ? full() : getenv("RESUME") ? resume() : play()); }
+int main(int, char** v) { folder = v[1]; phone = getenv("PHONE"); CHECK(hi_start()); hi_script(); if (getenv("LOAD")) { std::puts("a save loaded inside a home: ok"); return 0; } if (getenv("BANK")) { std::printf("a full wallet, the account %s: ok\n", !phone ? "cannot be asked" : atoi(getenv("BANK")) == 1 ? "takes it" : "does not"); return 0; } if (getenv("RESUME")) { CHECK(step == 8); std::printf("a job that was still open: ok\n"); return 0; } CHECK(step == 12); std::printf("a job from the call to the money, and one that was lost%s: ok\n", phone ? ", on the phone" : ""); for (const std::string& u : unknown) std::printf("not in this world: %s\n", u.c_str()); }

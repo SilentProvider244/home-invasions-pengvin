@@ -275,7 +275,7 @@ unsafe extern "C" fn hi_spawn(kind: i32, model: u64, at: *const Vector3, heading
     // SAFETY: a place, room for an entity, and the mod's fiber.
     unsafe {
         let at = place(at);
-        let made = if kind == 0 { tasks::spawn_object(model, at) } else { tasks::spawn_ped(model, at, heading) };
+        let made = if kind == 0 { tasks::spawn_object(model, at) } else { tasks::spawn_ped(model, at, heading, kind != 2) }; // 2: nobody sees them yet
         out.write_unaligned(made.unwrap_or_default());
         made.is_some()
     }

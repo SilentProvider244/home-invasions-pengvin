@@ -22,7 +22,7 @@ struct Ent { float x, y, z; uint64_t model; }; static std::map<uint64_t, Ent> en
 static std::string log_, button, folder; static std::vector<std::string> lines, said;
 struct Mark { Vector3 at; std::string name; bool isFar; }; static std::map<uint32_t, Mark> marks; static uint32_t lastMark = 0;
 static bool gamesLine = false, mission = false, drives = false;
-static bool struckByMe = false, manDead = false, walled = false; static int runs = 0, wanders = 0, cashAsked = 0, cashFor = 0, cashSays = 0; static std::vector<int> voices; static std::vector<std::string> subs;
+static int draws = 0; static bool struckByMe = false, manDead = false, walled = false; static int runs = 0, wanders = 0, cashAsked = 0, cashFor = 0, cashSays = 0; static std::vector<int> voices; static std::vector<std::string> subs;
 static int lights = 0, settled = 0; static float from[4], to[4]; static std::set<std::string> unknown;
 static long long& ms = std::chrono::world_clock::ms;
 struct Written { std::string text; int replies; bool again; }; static std::vector<Written> letters; static bool phone = false, wants_way = false; static Vector3 line; static bool lined = false; static int drawn = 0; static std::string told_way;
@@ -41,6 +41,7 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
     case HASH_PLAYER_PED_ID: r[0] = 1; r[1] = 1; return true;
     case HASH_DOES_ENTITY_EXIST: r[0] = c[0] == 1 || ents.count(c[0]); return true;
     case HASH_IS_ENTITY_DEAD: r[0] = c[0] == 1 ? dead : manDead; return true;
+    case 0xC876053467457493ull: r[0] = draws >= 4 && atoi(getenv("MAN")) != 8 ? 0x145665C6u : 0x5B4BF3B0u; return true;
     case 0xEEBC537984918413ull: r[0] = struckByMe; return true;
     case 0x9202831602BAE8A5ull: ++runs; return true;
     case 0xD8B095E444631F88ull: ++wanders; return true;
@@ -69,7 +70,7 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
     }
 }
 void hi_toast(const char* t) { said.push_back(t); }
-bool hi_spawn(int, uint64_t model, const Vector3* at, float, Entity* out) { const uint64_t e[2] = {++last, 1}; ents[last] = {at->x, at->y, at->z, model}; memcpy(static_cast<void*>(out), e, 16); return true; }
+bool hi_spawn(int kind, uint64_t model, const Vector3* at, float, Entity* out) { if (kind == 2) ++draws; const uint64_t e[2] = {++last, 1}; ents[last] = {at->x, at->y, at->z, model}; memcpy(static_cast<void*>(out), e, 16); return true; }
 bool hi_give(const Entity*, uint32_t) { return false; }
 void hi_prompt(int, const char* t) { button = t; }
 int hi_play(const char*, const Vector3*, float, float) { return 0; } bool hi_stop(int) { return true; } bool hi_volume(int, float) { return true; }
@@ -162,8 +163,8 @@ static bool person() {
     case 1: if (t < 9000) return false; CHECK(ents.empty() && marks.size() == 1 && (!phone || wrote("I'll wait there", 1))); stand(d->x - 50, d->y, d->z); next(); return false;
     case 2:
         if (how == 4) { if (t < 9000) return false; CHECK(ents.empty() && logged("marlow has no place")); stand(d->x - 1.5f, d->y, d->z); next(30); return false; }
-        if (t < 3000) return false;
-        CHECK(logged("marlow waits at") && ents.size() == 1 && voices.empty()); id = ents.begin()->first; hx = ents[id].x; hy = ents[id].y;
+        if (t < (how == 8 ? 20000 : 6000)) return false;
+        CHECK(logged(how == 8 ? "as somebody else" : "himself") && draws == (how == 8 ? 60 : 4)); CHECK(logged("marlow waits at") && ents.size() == 1 && voices.empty()); id = ents.begin()->first; hx = ents[id].x; hy = ents[id].y;
         { const float away = std::hypot(hx - d->x, hy - d->y); CHECK(away > 1.5f && away < 2.6f && std::fabs(ents[id].z - 1.f - (pz - 1.f)) < 1.3f); }
         if (how == 5) { mission = true; next(50); return false; }
         if (how == 2) wanted = 1; if (how == 3) struckByMe = true; if (how == 7) room_ = 100;
@@ -187,7 +188,7 @@ static bool person() {
     case 40: if (t < 2000) return false; CHECK(was(22, 22) && runs == 1 && heard("You attacked Marlow") && marks.empty() && !cashAsked && !logged("job: done")); return true;
     case 50: if (t < 2000) return false; CHECK(wanders == 1 && voices.empty() && marks.size() == 1); ents.clear(); next(51); return false;
     case 51: if (t < 9000) return false; CHECK(ents.empty()); mission = false; next(52); return false;
-    case 52: if (t < 7000) return false; CHECK(ents.size() == 1 && logged("marlow waits at")); return true;                                   // and there he is again
+    case 52: if (t < 9000) return false; CHECK(ents.size() == 1 && logged("marlow waits at")); return true;                                   // and there he is again
     }
     return false;
 }

@@ -184,7 +184,7 @@ fn cells([x, y, z]: [f32; 3]) -> [u64; 2] {
 ///
 /// # Safety
 /// In the mod's fiber on the script thread, as the two below.
-pub unsafe fn spawn_ped(model: u64, at: [f32; 3], heading: f32) -> Option<[u64; 2]> {
+pub unsafe fn spawn_ped(model: u64, at: [f32; 3], heading: f32, seen: bool) -> Option<[u64; 2]> {
     let ([a, b], number) = (cells(at), number_or_say(&[PED_TASK])?);
     // As ViceHook asks for it: a colour of -15793149, and flags as the game's own scripts give them.
     let values = [model, a, b, u64::from(heading.to_bits()), 1, 0, 1, 0, 0, u64::from(-15_793_149i32 as u32), 1, 0, 0, number];
@@ -192,7 +192,7 @@ pub unsafe fn spawn_ped(model: u64, at: [f32; 3], heading: f32) -> Option<[u64; 
     unsafe {
         let task = call(CREATE_PED, &values)?[0] as usize;
         let made = finish(task).filter(|made| *made != [0; 2])?;
-        call(SET_ENTITY_VISIBLE, &[made[0], made[1], 1]);
+        call(SET_ENTITY_VISIBLE, &[made[0], made[1], u64::from(seen)]);
         Some(made)
     }
 }

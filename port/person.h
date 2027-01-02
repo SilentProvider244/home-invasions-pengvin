@@ -1,7 +1,7 @@
 // ---- Marlow himself, where the thing is handed over. Included in the middle of port/extras.h. port/marlow.h has what he says.
 // He is there while a job is to be brought to his door, takes it, pays and goes. Where he cannot stand, or is not wanted, the door does it as before.
 struct Looks { const char* model; uint32_t outfit; };   // outfit: as the game numbers what somebody has on; 0 is any
-constexpr Looks kMarlow = {"a_m_x_aa_genpopfishing_casual_mixed_mid_00", 0};
+constexpr Looks kMarlow = {"a_m_y_aa_skatewear_casual_mixed_mid_00", 0x145665C6u};   // the man of the picture in the phone
 enum class Meet { None, Waits, Greets, Takes, Pays, Leaves };
 struct Man {
     Ped ped{}; Meet is = Meet::None; std::string door; uint64_t since = 0, turnAt = 0; bool turned = false, paidOut = false; Vector3 at; marlow::Mouth mouth; int thing = 0;

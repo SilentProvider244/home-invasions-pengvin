@@ -41,7 +41,7 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
     case HASH_PLAYER_PED_ID: r[0] = 1; r[1] = 1; return true;
     case HASH_DOES_ENTITY_EXIST: r[0] = c[0] == 1 || ents.count(c[0]); return true;
     case HASH_IS_ENTITY_DEAD: r[0] = c[0] == 1 ? dead : manDead; return true;
-    case 0xC876053467457493ull: r[0] = draws >= 4 && atoi(getenv("MAN")) != 8 ? 0x145665C6u : 0x5B4BF3B0u; return true;
+    case 0xC876053467457493ull: r[0] = draws >= 3 && atoi(getenv("MAN")) != 8 ? 0x145665C6u : 0x5B4BF3B0u; return true;
     case 0x805BFB3500369134ull: r[0] = shownTimes >= 2; return true;              // as if it took two
     case 0x37B27ED0E86B4B03ull: if (c[2]) ++shownTimes; else CHECK(!"hidden once more"); return true;
     case 0xEEBC537984918413ull: r[0] = struckByMe; return true;
@@ -73,7 +73,7 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
 }
 void hi_toast(const char* t) { said.push_back(t); }
 bool hi_spawn(int, uint64_t model, const Vector3* at, float, Entity* out) { const uint64_t e[2] = {++last, 1}; ents[last] = {at->x, at->y, at->z, model}; memcpy(static_cast<void*>(out), e, 16); return true; }
-bool hi_cast(uint64_t model, uint32_t outfit, const Vector3* at, Entity* out) { ++draws; CHECK(outfit == 0x145665C6u); return hi_spawn(1, model, at, 0, out); }
+bool hi_cast(uint64_t model, uint32_t outfit, const Vector3* at, float, Entity* out) { ++draws; CHECK(outfit == 0x145665C6u); return hi_spawn(1, model, at, 0, out); }
 bool hi_give(const Entity*, uint32_t) { return false; }
 void hi_prompt(int, const char* t) { button = t; }
 int hi_play(const char*, const Vector3*, float, float) { return 0; } bool hi_stop(int) { return true; } bool hi_volume(int, float) { return true; }
@@ -167,7 +167,7 @@ static bool person() {
     case 2:
         if (how == 4) { if (t < 9000) return false; CHECK(ents.empty() && logged("marlow has no place")); stand(d->x - 1.5f, d->y, d->z); next(30); return false; }
         if (t < (how == 8 ? 20000 : 6000)) return false;
-        CHECK(logged(how == 8 ? "as somebody else" : "himself") && draws == (how == 8 ? 6 : 4)); CHECK(logged("marlow waits at") && ents.size() == 1 && voices.empty()); id = ents.begin()->first; hx = ents[id].x; hy = ents[id].y;
+        CHECK(logged(how == 8 ? "as somebody else" : "himself") && draws == (how == 8 ? 4 : 3)); CHECK(logged("marlow waits at") && ents.size() == 1 && voices.empty()); id = ents.begin()->first; hx = ents[id].x; hy = ents[id].y;
         { const float away = std::hypot(hx - d->x, hy - d->y); CHECK(away > 1.5f && away < 2.6f && std::fabs(ents[id].z - 1.f - (pz - 1.f)) < 1.3f); }
         CHECK(shownTimes == 2);
         if (how == 5) { mission = true; next(50); return false; }

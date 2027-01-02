@@ -283,10 +283,10 @@ unsafe extern "C" fn hi_spawn(kind: i32, model: u64, at: *const Vector3, heading
 
 /// A person in one of the outfits of their model, whom nobody sees yet.
 #[unsafe(no_mangle)]
-unsafe extern "C" fn hi_cast(model: u64, outfit: u32, at: *const Vector3, out: *mut Entity) -> bool {
+unsafe extern "C" fn hi_cast(model: u64, outfit: u32, at: *const Vector3, heading: f32, out: *mut Entity) -> bool {
     // SAFETY: a place, room for an entity, and the mod's fiber.
     unsafe {
-        let made = tasks::spawn_ped(model, place(at), 0.0, false, outfit);
+        let made = tasks::spawn_ped(model, place(at), heading, false, outfit);
         out.write_unaligned(made.unwrap_or_default());
         made.is_some()
     }

@@ -4,7 +4,7 @@ struct Looks { const char* model; uint32_t outfit; };   // outfit: as the game n
 constexpr Looks kMarlow = {"a_m_y_aa_skatewear_casual_mixed_mid_00", 0x145665C6u};   // the man of the picture in the phone
 enum class Meet { None, Waits, Greets, Takes, Pays, Leaves };
 struct Man {
-    Ped ped{}; Meet is = Meet::None; std::string door; uint64_t since = 0, turnAt = 0, seenAt = 0; int shown = 0; bool turned = false, paidOut = false; Vector3 at; marlow::Mouth mouth; int thing = 0;
+    Ped ped{}; Meet is = Meet::None; std::string door; uint64_t since = 0, turnAt = 0, seenAt = 0; int shown = 0; bool told = false; bool turned = false, paidOut = false; Vector3 at; marlow::Mouth mouth; int thing = 0;
 } g_man;
 int g_lastLine = 0, g_manTries = 0; uint64_t g_manNext = 0; std::string g_manFor;
 bool wantsMan() { return GetPrivateProfileIntW(L"", L"marlow", 1, L"") != 0; }
@@ -46,37 +46,24 @@ bool standsAt(const Known& to, Vector3& spot, float& heading) {
     }
     return false;
 }
-// Face and clothes go together, and the model has some dozens of them. He is made as the man of the picture, unseen and from far away, and looked at. If the game
-// gave somebody else, it is asked again; he is kept, still unseen, until the player comes near.
-constexpr int kDraws = 6; Ped g_cast{}; int g_draws = 0; bool g_his = false;
-void dropCast() { if (exists(g_cast)) remove(g_cast); g_cast = Ped{}; g_his = false; g_draws = 0; }
-void castMan(const Vector3& door) {
-    if (exists(g_cast)) { if (g_his || g_draws >= kDraws) return; remove(g_cast); } else g_his = false;
-    g_cast = Ped{}; if (g_draws >= kDraws) g_draws = 0;                                       // the one that was kept is gone: once more
-    Vector3 at = door; at.z += 1.f; Ped ped{};
-    if (!hi_cast(modelKey(kMarlow.model), kMarlow.outfit, &at, &ped) || !exists(ped)) { g_manNext = GetTickCount64() + 1500; return; }
-    ENTITY::FREEZE_ENTITY_POSITION(ped, TRUE); PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, TRUE); g_cast = ped; ++g_draws;
-    const uint32_t came = uint32_t(vh::invoke<Hash>(0xC876053467457493ull, ped)); g_his = came == kMarlow.outfit;
-    if (g_his || g_draws == kDraws) logf("marlow comes as %08X, number %d to turn up", came, g_draws);
-}
+// Face and clothes go together, and the model has some dozens of them. He is made as the man of the picture, where he is to stand, and looked at. If the game gave
+// somebody else, that one is sent away and it is asked again; the last one stays, whoever it is.
+constexpr int kDraws = 4; int g_draws = 0;
 void bringMan() {
     const Known* to = g_errand.is == errand::Stage::Carried ? homeNamed(g_errand.to) : nullptr;
-    if (!to || !wantsMan() || g_bank || hi_mission() || PLAYER::GET_PLAYER_WANTED_LEVEL(me()) > 0) return dropCast();
-    if (GetTickCount64() < g_manNext) return;
-    if (g_manFor != g_errand.to) g_manFor = g_errand.to, g_manTries = 0, dropCast();
+    if (!to || !wantsMan() || g_bank || hi_mission() || GetTickCount64() < g_manNext || PLAYER::GET_PLAYER_WANTED_LEVEL(me()) > 0) return;
+    if (g_manFor != g_errand.to) g_manFor = g_errand.to, g_manTries = g_draws = 0;
     const Vector3 door = doorOf(*to), p = where(me()); const float d = std::hypot(door.x - p.x, door.y - p.y);
-    if (d > 90.f) g_manTries = 0;                 // he comes back, if the player went away and comes again
-    if (d > 220.f) return dropCast();
-    if (d < 9.f || g_manTries >= 10 || g_vi.PlayerInterior() == to->vi) return dropCast();
-    if (d < 200.f) castMan(door);
-    if (d > 60.f || !exists(g_cast) || (!g_his && g_draws < kDraws && d > 20.f)) return;
+    if (d > 90.f) g_manTries = g_draws = 0;       // he comes back, if the player went away and comes again
+    if (d > 60.f || d < 9.f || g_manTries >= 10 || g_vi.PlayerInterior() == to->vi) return;
     g_manNext = GetTickCount64() + 700; ++g_manTries; Vector3 spot; float heading = 0;
     if (!standsAt(*to, spot, heading)) { if (g_manTries == 10) logf("marlow has no place at this door: the money will lie there"); return; }
-    const Ped ped = g_cast; const bool his = g_his; g_cast = Ped{}; g_his = false; g_draws = 0;
+    Ped ped{}; if (!hi_cast(modelKey(kMarlow.model), kMarlow.outfit, &spot, heading, &ped) || !exists(ped)) { logf("marlow was not made"); return; }
+    const uint32_t came = uint32_t(vh::invoke<Hash>(0xC876053467457493ull, ped)); ++g_draws;
+    if (came != kMarlow.outfit && g_draws < kDraws) { remove(ped); --g_manTries; g_manNext = 0; return; }
     g_man = {}; g_man.ped = ped; g_man.is = Meet::Waits; g_man.door = g_errand.to; g_man.thing = g_errand.thing; g_man.since = now(); g_man.seenAt = now() + 500; g_man.at = spot;
-    ENTITY::FREEZE_ENTITY_POSITION(ped, FALSE); ENTITY::SET_ENTITY_COORDS_NO_OFFSET(ped, spot, FALSE, FALSE, FALSE, 0.f); ENTITY::SET_ENTITY_HEADING(ped, heading); ENTITY::SET_ENTITY_VISIBLE(ped, TRUE);
-    TASK::TASK_START_SCENARIO_IN_PLACE_HASH(ped, kPhone, -1, TRUE, 0, 0.f, FALSE);
-    logf("marlow waits at %.2f %.2f %.2f, %s, the player is %.0f m away", spot.x, spot.y, spot.z, his ? "himself" : "as somebody else", d);
+    ENTITY::SET_ENTITY_VISIBLE(ped, TRUE); PED::SET_BLOCKING_OF_NON_TEMPORARY_EVENTS(ped, TRUE); TASK::TASK_START_SCENARIO_IN_PLACE_HASH(ped, kPhone, -1, TRUE, 0, 0.f, FALSE);
+    logf("marlow waits at %.2f %.2f %.2f as %08X, number %d, %s, the player is %.0f m away", spot.x, spot.y, spot.z, came, g_draws, came == kMarlow.outfit ? "himself" : "as somebody else", d); g_draws = 0;
 }
 void keepMan() {                                  // every look of the mod, job or not
     if (g_man.is == Meet::None) return bringMan();
@@ -92,6 +79,7 @@ void keepMan() {                                  // every look of the mod, job 
         logf("job: the player hurt him"); say(both("You attacked Marlow. The job is off.", "Du hast Marlow angegriffen. Der Auftrag ist geplatzt.")); return endErrand(errand::kNext);
     }
     if (g_man.is == Meet::Pays && !silent() && !hi_mission()) return;                     // the job is done, he finishes what he says
+    if (!g_man.told && now() - g_man.since > 2000) g_man.told = true, logf("marlow stands at %.2f %.2f %.2f, seen %d", at.x, at.y, at.z, ENTITY::IS_ENTITY_VISIBLE(g_man.ped));
     if (now() >= g_man.seenAt && g_man.shown < 5 && !ENTITY::IS_ENTITY_VISIBLE(g_man.ped)) {
         ++g_man.shown; g_man.seenAt = now() + 500; ENTITY::SET_ENTITY_VISIBLE(g_man.ped, TRUE); logf("marlow was not seen: shown again, %d", g_man.shown);
     }

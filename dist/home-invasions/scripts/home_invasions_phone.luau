@@ -137,19 +137,26 @@ local function look_for_face(dt: number)
         vise.log(LOG .. "no face for Marlow: " .. tostring(key) .. ", " .. tostring(why))
     end
 end
--- { n, amount }: the wage goes to the bank account, if the wallet has no room for it. Each is paid once. The game books it itself, and only if it
+-- { n, amount, cash }: the wage goes into the wallet, or to the bank account, if the wallet has no room for it. Each is paid once. The game books it itself, and only if it
 -- takes all of it. It is told as paid when the account has it.
 local wage: any = nil
 local last_wage = 0
 pcall(vise.events.on, "home_invasions:pay", function(d: any)
     if type(d) == "table" and type(d.n) == "number" and type(d.amount) == "number" and d.amount >= 1 and d.n ~= last_wage and wage == nil then
         last_wage = d.n
-        wage = { n = d.n, amount = math.floor(d.amount), age = 0.0 }
+        wage = { n = d.n, amount = math.floor(d.amount), age = 0.0, cash = d.cash == true }
     end
 end)
 local function asks(name: string, signature: string, ...: any): number?
     local fine, value = pcall(vise.native.call, name, signature, ...)
     return if fine and type(value) == "number" then value else nil
+end
+local WALLET = 0x96F2DE61
+local function has(cash: boolean): number?
+    if cash then
+        return asks("VISE::_ADD_CASH", "u32,i64->i64", WALLET, 0)
+    end
+    return asks("VISE::_GET_BANK_BALANCE", "u32->i64", 0)
 end
 local function pay(dt: number)
     local w = wage
@@ -157,29 +164,42 @@ local function pay(dt: number)
         return
     end
     w.age += dt
-    local now = asks("VISE::_GET_BANK_BALANCE", "u32->i64", 0)
+    local now = has(w.cash)
     if w.before == nil then
-        local room = asks("VISE::_BANK_ROOM", "->i64")
+        local room = if w.cash then w.amount else asks("VISE::_BANK_ROOM", "->i64") -- the mod has asked the wallet itself
         if now == nil or now < 0 or room == nil or room < w.amount or w.age > 3 then
             wage = nil
             tell("refused", w.n)
             return
         end
         w.before, w.age = now, 0.0
-        w.booked = asks("VISE::_BANK_CREDIT", "i64->i64", w.amount)
-        now = asks("VISE::_GET_BANK_BALANCE", "u32->i64", 0)
+        w.booked = if w.cash then asks("VISE::_ADD_CASH", "u32,i64->i64", WALLET, w.amount) else asks("VISE::_BANK_CREDIT", "i64->i64", w.amount)
+        now = has(w.cash)
     end
     if now ~= nil and now >= w.before + w.amount then
         wage = nil
-        vise.log(LOG .. string.format("$%d paid in, the account went from $%d to $%d", w.amount, w.before, now))
+        vise.log(LOG .. string.format("$%d paid, the %s went from $%d to $%d", w.amount, if w.cash then "wallet" else "account", w.before, now))
         tell("paid", w.n)
     elseif w.age > 5 then
         wage = nil
-        local none = (w.booked == nil or w.booked <= 0) and now == w.before
+        local none = (w.booked == nil or w.booked <= 0 or w.cash) and now == w.before
         vise.log(LOG .. string.format("$%d: the game answered %s, the account has $%s, before $%d", w.amount, tostring(w.booked), tostring(now), w.before))
         tell(if none then "refused" else "paid", w.n) -- never a second time
     end
 end
+-- { text, ms }: what Marlow says, in the game's own subtitles.
+pcall(vise.events.on, "home_invasions:subtitle", function(d: any)
+    if type(d) ~= "table" or type(d.text) ~= "string" or #d.text > 200 or type(d.ms) ~= "number" then
+        return
+    end
+    local words = buffer.create(#d.text + 1)
+    buffer.writestring(words, 0, d.text)
+    local fine, id = pcall(vise.native.call, "VISE::_SHOW_SUBTITLE", "buf,i32->u32", words, math.floor(math.clamp(d.ms, 800, 9000)))
+    if not fine or type(id) ~= "number" or id <= 0 then
+        vise.log(LOG .. "the game took no subtitle: " .. tostring(id))
+    end
+end)
+
 -- { text }: the line of the game's missions. Silent in a mission of the game and in a scene; what still holds after it comes then.
 local goal = { want = "", shown = "", id = 0, misses = 0, look = 0.0, mission = false, quiet = false }
 pcall(vise.events.on, "home_invasions:goal", function(d: any)

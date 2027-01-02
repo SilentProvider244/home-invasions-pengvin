@@ -1,6 +1,7 @@
 // What Marlow says when one meets him. Each line has its number for good: its sound is HomeInvasions/voices/NN.wav, and without one there is only the subtitle.
 // Here is what does not need the game.
 #pragma once
+#include <cmath>
 #include <cstdint>
 #include <vector>
 #include "rules.h"
@@ -57,6 +58,15 @@ inline const char* words(int line, bool german) { return line < 1 || line > kCou
 // How long a subtitle stays without a sound: long enough to read it.
 inline uint64_t reads(int line, bool german) { uint64_t letters = 0; for (const char* c = words(line, german); *c; ++c) letters += (*c & 0xC0) != 0x80; return letters < 20 ? 1800 : 800 + letters * 55; }
 
+// Where he can stand at a door, the best first: straight away from the middle of the home, then more and more to the side; never on the inner side.
+struct Side { float x, y; };
+inline std::vector<Side> sides(float doorX, float doorY, float midX, float midY) {
+    float x = doorX - midX, y = doorY - midY; const float far_ = std::hypot(x, y);
+    if (far_ < .5f) return {};
+    x /= far_; y /= far_; std::vector<Side> out;
+    for (float away : {1.7f, 2.4f}) for (float a : {0.f, .5f, -.5f, 1.f, -1.f}) { const float c = std::cos(a), n = std::sin(a); out.push_back({doorX + (x * c - y * n) * away, doorY + (x * n + y * c) * away}); }
+    return out;
+}
 // One line at a time. What is urgent, the police or a blow, breaks off what he is saying; anything else waits for its end.
 struct Mouth {
     int line = 0, next = 0; uint64_t until = 0;

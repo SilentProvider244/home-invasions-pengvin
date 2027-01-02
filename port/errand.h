@@ -30,13 +30,14 @@ struct Errand {
     }
 };
 // What Marlow writes on the phone. At most 240 bytes: the phone cuts off the rest.
-enum class Letter { New, Taken, Done, Banked, Late, Lost };
+enum class Letter { New, Taken, Meet, Done, Banked, Late, Lost };
 inline std::string letter(Letter which, int thing, bool german, int dollars = 0) {
     const Thing& t = kThings[thing]; const std::string it = t.it, him = t.him;
     switch (which) {
     case Letter::New: return german ? "Jemand will " + std::string(t.german) + ". " + it + " liegt in einem Haus in deiner Nähe, auf der Karte \"Einbruch-Auftrag\". Die Tür ist zu, da musst du einbrechen. Hol " + him + " und bring " + him + " mir."
                                     : "Somebody wants " + std::string(t.english) + ". It is in a home near you, \"Break-in job\" on the map. The door is locked, so you have to break in. Get it and bring it to me.";
     case Letter::Taken: return german ? "Gut. Folge der pinken Linie und bring " + him + " zu der Tür an ihrem Ende. Steig dort aus, und keine Polizei. Dann liegt dein Geld dort vor der Tür am Boden, heb es auf." : "Good. Follow the pink line and bring it to the door at its end. Get out there, and no police. Then your money lies on the ground at that door, pick it up.";
+    case Letter::Meet: return german ? "Gut. Folge der pinken Linie und bring " + him + " zu der Tür an ihrem Ende, ich warte dort. Steig aus, und keine Polizei. Bin ich nicht da, liegt dein Geld an der Tür." : "Good. Follow the pink line and bring it to the door at its end, I'll wait there. Get out of the car, and no police. If I'm not there, your money lies at the door.";
     case Letter::Done: return german ? "Hab " + him + ". Dein Geld liegt an der Tür. Ich melde mich wieder." : "Got it. Your money lies by the door. I'll be in touch.";
     case Letter::Banked: return german ? "Hab " + him + ". Dein Geldbeutel ist voll, deshalb habe ich dir " + std::to_string(dollars) + " $ aufs Konto geschickt. Ich melde mich wieder." : "Got it. Your wallet is full, so I sent $" + std::to_string(dollars) + " to your account. I'll be in touch.";
     case Letter::Late: return german ? "Hat sich erledigt, die Sache war zu alt. Ich melde mich, wenn es was Neues gibt." : "Forget it, that took too long. I'll write when there is something new.";
@@ -56,7 +57,7 @@ inline Way way(bool carried, float metres, bool german) {
             german ? "Weg markiert, " + about + ". Folge der pinken Linie auf der Karte bis zur pinken Tür." : "Way marked, " + about + ". Follow the pink line on the map to the pink door."};
 }
 // What is to be done now, as the game's missions say it: shown when it changes.
-enum class Goal { None, Go, Break, Find, Bring, Lose, Hand, GetOut, Money };
+enum class Goal { None, Go, Break, Find, Bring, Lose, Hand, Give, GetOut, Money };
 inline const char* const kTheGerman[] = {"den Laptop", "die Videokamera", "die alte Kamera", "die Kamera", "das Notizbuch"};
 inline const char* const kTheEnglish[] = {"the laptop", "the video camera", "the old camera", "the camera", "the notebook"};
 static_assert(sizeof kTheGerman / sizeof *kTheGerman == size_t(kCount) && sizeof kTheEnglish / sizeof *kTheEnglish == size_t(kCount));
@@ -70,6 +71,7 @@ inline std::string goal(Goal g, int thing, bool german) {
     case Goal::Bring: return german ? "Bring " + the + " zur markierten Tür." : "Bring " + the + " to the marked door.";
     case Goal::Lose: return german ? "Häng zuerst die Polizei ab." : "Lose the cops first.";
     case Goal::Hand: return german ? "Gib " + the + " an der Tür ab." : "Hand over " + the + " at the door.";
+    case Goal::Give: return german ? "Gib Marlow " + the + "." : "Give Marlow " + the + ".";
     case Goal::GetOut: return german ? "Steig aus und gib " + the + " an der Tür ab." : "Get out and hand over " + the + " at the door.";
     case Goal::Money: return german ? "Heb dein Geld auf." : "Pick up your money.";
     }

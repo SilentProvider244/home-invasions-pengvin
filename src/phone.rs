@@ -103,6 +103,22 @@ pub fn pay(number: i32, amount: i32) -> bool {
     true
 }
 
+/// The same with cash, into the wallet.
+pub fn cash(number: i32, amount: i32) -> bool {
+    let Some(host) = host().filter(|_| HERE.load(Ordering::Relaxed)) else { return false };
+    let text = format!(r#"{{"name":"home_invasions:pay","payload":{{"n":{number},"amount":{amount},"cash":true}}}}"#);
+    host.events().emit("vise:emit_event", &text, EVENT_EXCLUDE_SELF);
+    true
+}
+
+/// A line of the game's subtitles. False if there is no script for it.
+pub fn subtitle(text: &str, ms: i32) -> bool {
+    let Some(host) = host().filter(|_| HERE.load(Ordering::Relaxed)) else { return false };
+    let text = format!(r#"{{"name":"home_invasions:subtitle","payload":{{"text":{},"ms":{ms}}}}}"#, quoted(text));
+    host.events().emit("vise:emit_event", &text, EVENT_EXCLUDE_SELF);
+    true
+}
+
 /// What came of it: 0 is not known yet, 1 paid, 2 not paid.
 pub fn paid(number: i32) -> i32 {
     if PAID.load(Ordering::Relaxed) == number { 1 } else if REFUSED.load(Ordering::Relaxed) == number { 2 } else { 0 }

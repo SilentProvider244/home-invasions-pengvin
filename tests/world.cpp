@@ -22,6 +22,7 @@ struct Ent { float x, y, z; uint64_t model; }; static std::map<uint64_t, Ent> en
 static std::string log_, button, folder; static std::vector<std::string> lines, said;
 struct Mark { Vector3 at; std::string name; bool isFar; }; static std::map<uint32_t, Mark> marks; static uint32_t lastMark = 0;
 static bool gamesLine = false, mission = false, drives = false;
+static bool struckByMe = false, manDead = false, walled = false; static int runs = 0, wanders = 0, cashAsked = 0, cashFor = 0, cashSays = 0; static std::vector<int> voices; static std::vector<std::string> subs;
 static int lights = 0, settled = 0; static float from[4], to[4]; static std::set<std::string> unknown;
 static long long& ms = std::chrono::world_clock::ms;
 struct Written { std::string text; int replies; bool again; }; static std::vector<Written> letters; static bool phone = false, wants_way = false; static Vector3 line; static bool lined = false; static int drawn = 0; static std::string told_way;
@@ -39,11 +40,14 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
     switch (id) {
     case HASH_PLAYER_PED_ID: r[0] = 1; r[1] = 1; return true;
     case HASH_DOES_ENTITY_EXIST: r[0] = c[0] == 1 || ents.count(c[0]); return true;
-    case HASH_IS_ENTITY_DEAD: r[0] = c[0] == 1 && dead; return true;
+    case HASH_IS_ENTITY_DEAD: r[0] = c[0] == 1 ? dead : manDead; return true;
+    case 0xEEBC537984918413ull: r[0] = struckByMe; return true;
+    case 0x9202831602BAE8A5ull: ++runs; return true;
+    case 0xD8B095E444631F88ull: ++wanders; return true;
     case HASH_GET_ENTITY_COORDS: { float v[4] = {px, py, pz, 0}; if (c[0] != 1) { const Ent& e = ents[c[0]]; v[0] = e.x; v[1] = e.y; v[2] = e.z; } memcpy(r, v, 16); return true; }
     case HASH_START_EXPENSIVE_SYNCHRONOUS_SHAPE_TEST_LOS_PROBE: memcpy(from, c, 16); memcpy(to, c + 2, 16); r[0] = 1; return true;
     case 0xAEF704E212175383ull: {
-        const bool down = from[2] - to[2] > .1f; float at[4] = {from[0], from[1], 0, 0}, up[4] = {0, 0, 1, 0}; const int yes = down;
+        const bool down = from[2] - to[2] > .1f; float at[4] = {from[0], from[1], 0, 0}, up[4] = {0, 0, 1, 0}; const int yes = down || walled;
         at[2] = std::fabs(from[2] - to[2] - .8f) < .01f ? to[2] + .5f : pz - 1.f;       // furniture where the lists have it, else the floor
         memcpy(reinterpret_cast<void*>(c[1]), &yes, 4); memcpy(reinterpret_cast<void*>(c[2]), at, 16); memcpy(reinterpret_cast<void*>(c[3]), up, 16); r[0] = 2; return true; }
     case 0x43D5F41AED047FF0ull: CHECK(!"the waypoint is the player's"); return true;
@@ -70,7 +74,7 @@ bool hi_give(const Entity*, uint32_t) { return false; }
 void hi_prompt(int, const char* t) { button = t; }
 int hi_play(const char*, const Vector3*, float, float) { return 0; } bool hi_stop(int) { return true; } bool hi_volume(int, float) { return true; }
 bool hi_key(int) { return false; } bool hi_focused() { return true; }
-int hi_setting(const char* n, int first) { const std::string s = n; return s == "jobs" || s == "glint" ? 1 : s == "safes" || s == "alarms" || (s == "dogs" && getenv("FILES")) ? 0 : first; }
+int hi_setting(const char* n, int first) { const std::string s = n; return s == "marlow" ? getenv("MAN") != nullptr : s == "jobs" || s == "glint" ? 1 : s == "safes" || s == "alarms" || (s == "dogs" && getenv("FILES")) ? 0 : first; }
 void* hi_interiors(const char* n) {
     static const std::map<std::string, void*> all = {{"ViInteriorsApi", (void*)api}, {"ViInteriorCount", (void*)count}, {"ViInteriorName", (void*)name}, {"ViInteriorPlace", (void*)placeOf}, {"ViPlayerInterior", (void*)playerIn}, {"ViInteriorPeople", (void*)people}, {"ViInteriorLocked", (void*)zero}, {"ViInteriorLock", (void*)lockIt}};
     const auto i = all.find(n); return i == all.end() ? nullptr : i->second; }
@@ -79,7 +83,9 @@ bool hi_german() { return german; }
 void hi_log(const char* l) { lines.push_back(l); if (strstr(l, "glint: light on")) glinted = true; if (getenv("SHOW")) std::printf("  %s\n", l); }
 bool hi_line(const Vector3* at) { if (!at) return lined = false; line = *at; ++drawn; return lined = true; } bool hi_lined() { return lined; } bool hi_games_line() { return gamesLine; } bool hi_mission() { return mission; }
 static int64_t room_ = -1; static int bankSays = 0, asked_ = 0, askedFor = 0;
-int64_t hi_room() { return room_; } bool hi_bank(int n, int a) { if (!phone) return false; asked_ = n; askedFor = a; return true; } int hi_banked(int n) { return n == asked_ ? bankSays : 0; }
+int64_t hi_room() { return room_; } bool hi_bank(int n, int a) { if (!phone) return false; asked_ = n; askedFor = a; return true; } int hi_banked(int n) { return n == asked_ ? bankSays : n == cashAsked ? cashSays : 0; }
+bool hi_cash(int n, int a) { if (!phone) return false; CHECK(!cashAsked); cashAsked = n; cashFor = a; return true; } bool hi_subtitle(const char* t, int ms_) { CHECK(ms_ > 500 && ms_ < 9000); subs.push_back(t); return phone; }
+uint32_t hi_speak(int n, const Vector3*) { voices.push_back(n); return 1500; } void hi_hush() {}
 static bool atEdge = false;
 static std::map<uint32_t, std::string> villas;
 static std::map<uint32_t, Vector3> pays; static bool beam = false; static Vector3 beamAt;
@@ -140,6 +146,45 @@ static bool full() {
     }
     return false;
 }
+// Marlow himself at the door. MAN: 1 he takes it and pays, 2 the police are there, 3 he is hit, 4 he cannot stand there, 5 a mission begins, 6 the wallet takes nothing, 7 it is full.
+static uint64_t man() { for (const auto& [id, e] : ents) if (e.z > 0 && logged("marlow waits at")) return id; return 0; }
+static bool person() {
+    const long long t = ms - stepAt; const int how = atoi(getenv("MAN")); const Door* d = doorOf("int_home_ss_22_blue_pitched_house"); static uint64_t id = 0; static float hx, hy; CHECK(!step || t < 60000);
+    auto was = [&](int from, int to_) { for (int v : voices) if (v >= from && v <= to_) return true; return false; };
+    switch (step) {
+    case 0: walled = how == 4; stand(d->x - 300, d->y, d->z); next(); return false;
+    case 1: if (t < 9000) return false; CHECK(ents.empty() && marks.size() == 1 && (!phone || wrote("I'll wait there", 1))); stand(d->x - 50, d->y, d->z); next(); return false;
+    case 2:
+        if (how == 4) { if (t < 9000) return false; CHECK(ents.empty() && logged("marlow has no place")); stand(d->x - 1.5f, d->y, d->z); next(30); return false; }
+        if (t < 3000) return false;
+        CHECK(logged("marlow waits at") && ents.size() == 1 && voices.empty()); id = ents.begin()->first; hx = ents[id].x; hy = ents[id].y;
+        { const float away = std::hypot(hx - d->x, hy - d->y); CHECK(away > 1.5f && away < 2.6f && std::fabs(ents[id].z - 1.f - (pz - 1.f)) < 1.3f); }
+        if (how == 5) { mission = true; next(50); return false; }
+        if (how == 2) wanted = 1; if (how == 3) struckByMe = true; if (how == 7) room_ = 100;
+        pz = ents[id].z; px = hx + (how == 2 ? 15.f : 1.5f); py = hy; drives = how == 1; next(how == 2 ? 20 : how == 3 ? 40 : 3); return false;
+    case 3: if (t < 3000) return false; if (how == 1) { CHECK(voices.empty() && !cashAsked); drives = false; } next(4); return false;       // not from the car
+    case 4: {
+        if (how == 1 && t < 1000) CHECK(!cashAsked && !asked_);              // first they talk
+        if (!phone ? !logged("job: done,") : how == 7 ? !asked_ : !cashAsked) return false;
+        CHECK(was(1, 7) && was(8, 12) && (how == 7 ? was(16, 16) : was(13, 15)) && !was(17, 18));
+        if (how == 1) px += 30; cashSays = how == 6 ? 2 : 1; bankSays = 1; next(5); return false; }
+    case 5:
+        if (t < 9000) return false;                                          // paid once; he finishes and goes
+        CHECK(was(19, 21) && wanders == 1 && !runs && marks.empty() && goalWas(how == 6 || !phone ? "Heb" : "", how == 6 || !phone ? "Pick up" : ""));
+        if (phone && how == 1) CHECK(heard("Marlow paid you $") && ents.size() == 1 && letters.empty());
+        if (phone && how == 7) CHECK(wrote("to your account", 0) && ents.size() == 1);
+        if (phone && how == 6) CHECK(logged("the wallet takes nothing") && ents.size() >= 4 && wrote("Your money lies by the door", 0));
+        if (!phone) CHECK(ents.size() >= 4); next(6); px += 60; return false;
+    case 6: if (t < 1500) return false; CHECK(!ents.count(id)); return true;  // and is not left behind
+    case 20: if (t < 2000) return false; CHECK(was(17, 18) && voices.size() == 1 && runs == 1 && marks.size() == 1 && !logged("job: done")); ents.erase(id); wanted = 0; stand(d->x - 1.5f, d->y, d->z); next(30); return false;
+    case 30: if (t < 2500) return false; CHECK(logged("job: done,") && ents.size() >= 3 && !cashAsked && marks.empty()); return true;       // the door does it
+    case 40: if (t < 2000) return false; CHECK(was(22, 22) && runs == 1 && heard("You attacked Marlow") && marks.empty() && !cashAsked && !logged("job: done")); return true;
+    case 50: if (t < 2000) return false; CHECK(wanders == 1 && voices.empty() && marks.size() == 1); ents.clear(); next(51); return false;
+    case 51: if (t < 9000) return false; CHECK(ents.empty()); mission = false; next(52); return false;
+    case 52: if (t < 7000) return false; CHECK(ents.size() == 1 && logged("marlow waits at")); return true;                                   // and there he is again
+    }
+    return false;
+}
 static bool play() {                                // true: all is done
     const long long t = ms - stepAt; CHECK(t < 20 * 60000); static int lineFrom = 0;
     switch (step) {
@@ -187,5 +232,5 @@ static bool play() {                                // true: all is done
     }
     return false;
 }
-extern "C" bool hi_wait(uint32_t wait) { ms += std::max<uint32_t>(wait, 16); hi_frame(); return !(getenv("BANK") ? full() : getenv("RESUME") ? resume() : play()); }
-int main(int, char** v) { folder = v[1]; phone = getenv("PHONE"); CHECK(hi_start()); hi_script(); if (getenv("BANK")) { std::printf("a full wallet, the account %s: ok\n", !phone ? "cannot be asked" : atoi(getenv("BANK")) == 1 ? "takes it" : "does not"); return 0; } if (getenv("RESUME")) { CHECK(step == 4); std::printf("a job that was still open: ok\n"); return 0; } CHECK(step == 12); std::printf("a job from the call to the money, and one that was lost%s: ok\n", phone ? ", on the phone" : ""); for (const std::string& u : unknown) std::printf("not in this world: %s\n", u.c_str()); }
+extern "C" bool hi_wait(uint32_t wait) { ms += std::max<uint32_t>(wait, 16); hi_frame(); return !(getenv("MAN") ? person() : getenv("BANK") ? full() : getenv("RESUME") ? resume() : play()); }
+int main(int, char** v) { folder = v[1]; phone = getenv("PHONE"); CHECK(hi_start()); hi_script(); if (getenv("MAN")) { std::printf("marlow in person, %s%s: ok\n", getenv("MAN"), phone ? ", on the phone" : ""); return 0; } if (getenv("BANK")) { std::printf("a full wallet, the account %s: ok\n", !phone ? "cannot be asked" : atoi(getenv("BANK")) == 1 ? "takes it" : "does not"); return 0; } if (getenv("RESUME")) { CHECK(step == 4); std::printf("a job that was still open: ok\n"); return 0; } CHECK(step == 12); std::printf("a job from the call to the money, and one that was lost%s: ok\n", phone ? ", on the phone" : ""); for (const std::string& u : unknown) std::printf("not in this world: %s\n", u.c_str()); }

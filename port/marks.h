@@ -9,8 +9,10 @@ uint32_t hi_mark(const Vector3* at, const char* name, int look);      // 0: the 
 bool hi_line(const Vector3* at);                                      // a line to there on the map, instead of the one before; null: none. Whether the game had room for it
 int64_t hi_room();                                                    // how much cash still fits into the wallet; -1: not known
 bool hi_bank(int number, int amount);                                 // has it paid into the bank account, once; false: nobody is there for it
+bool hi_cash(int number, int amount);                                 // the same into the wallet; asked with hi_banked too
 int hi_banked(int number);                                            // what came of it: 0 not known yet, 1 paid, 2 not paid
 uint32_t hi_speak(int line, const Vector3* at);                         // Marlow says it there, at his own volume: how long it is, in ms; 0 without a sound
+bool hi_subtitle(const char* text, int ms);                             // the game's subtitle; false: there is no such line here
 void hi_hush();                                                       // he stops in the middle of it
 bool hi_goal(const char* text);                                         // the line with what is to be done; empty: none. false: there is no such line here
 bool hi_beam(const Vector3* at);                                      // a column of light there on the ground, instead of the one before; null: none

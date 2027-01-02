@@ -136,6 +136,8 @@ fn settings(host: &Host) -> Vec<Setting> {
     all.extend(config.register_bool("jobs", "Break-in jobs / Einbruch-Aufträge", about, false, None, 0).map(|id| Setting { name: "jobs", id, kind: Kind::Switch }));
     let about = "The pink line to a job, when you ask for the way, and the arrow with the distance over its door, as in the game's missions. Off while one of those is on. / Die pinke Linie zum Auftrag, wenn du nach dem Weg fragst, und der Pfeil mit der Entfernung über der Tür, wie in den Missionen des Spiels. Solange eine davon läuft, bleibt beides aus.";
     all.extend(config.register_bool("job_line", "Way to the job, as in missions / Weg zum Auftrag wie in Missionen", about, true, None, 0).map(|id| Setting { name: "job_line", id, kind: Kind::Switch }));
+    let about = "With the jobs switched on: he waits at the door, takes the thing and pays you in cash. Off: your money lies at the door. / Wenn die Aufträge an sind: Er wartet an der Tür, nimmt die Ware und bezahlt dich bar. Aus: Dein Geld liegt an der Tür.";
+    all.extend(config.register_bool("marlow", "Meet Marlow in person / Marlow persönlich treffen", about, true, None, 0).map(|id| Setting { name: "marlow", id, kind: Kind::Switch }));
     unsafe extern "C" fn asked(_: usize, _: ConfigId) {
         ASKED.store(true, Ordering::Relaxed);
     }
@@ -369,6 +371,18 @@ extern "C" fn hi_room() -> i64 {
 #[unsafe(no_mangle)]
 extern "C" fn hi_bank(number: i32, amount: i32) -> bool {
     phone::pay(number, amount)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_cash(number: i32, amount: i32) -> bool {
+    phone::cash(number, amount)
+}
+
+#[unsafe(no_mangle)]
+unsafe extern "C" fn hi_subtitle(words: *const c_char, ms: i32) -> bool {
+    // SAFETY: a text.
+    let words = unsafe { text(words) };
+    phone::subtitle(&words, ms)
 }
 
 #[unsafe(no_mangle)]

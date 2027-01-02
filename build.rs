@@ -14,7 +14,7 @@ const CHANGES: &[(&str, &str)] = &[
     // The settings are in PengVIn's menu: a change is taken while the game runs.
     ("if (g_set.debug) { static uint64_t next = 0; if (t > next)", "{ static uint64_t next = 0; if (t > next)"),
     // How much lies in a home is a setting here.
-    ("#include \"rules.h\"\n", "#include \"rules.h\"\n#include \"loot.h\"\n#include \"glint.h\"\n#include \"errand.h\"\n#include \"marks.h\"\n"),
+    ("#include \"rules.h\"\n", "#include \"rules.h\"\n#include \"loot.h\"\n#include \"glint.h\"\n#include \"errand.h\"\n#include \"marlow.h\"\n#include \"marks.h\"\n"),
     ("for (int item : rules::stock(v.k->home->kind, d)) {", "for (int item : loot::stock(v.k->home->kind, d, loot::Much(GetPrivateProfileIntW(L\"\", L\"loot\", 0, L\"\")))) {"),
     // It lies on the furniture, not above it.
     ("void stock(Visit& v) {\n", "void settle(Object& o, float on);\nvoid stock(Visit& v) {\n"),

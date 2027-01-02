@@ -52,8 +52,8 @@ void keepBeam() {
     if (!want || on || GetTickCount64() < at_) return;
     at_ = GetTickCount64() + 2000; on = hi_beam(&at); is = at; static bool told = false; if (!told) told = true, logf(on ? "job: a light is at the door" : "job: the game made no light");
 }
-std::vector<int> g_wage; int g_bank = 0; bool g_full = false; uint64_t g_bankAt = 0;   // what this job brings, and a payment into the bank account that was asked for
-void endErrand(double next) { g_wage.clear(); g_bank = 0; g_full = false; dropWanted(); lead(false); unmark(); g_errand = {}; g_errandNext = g_book.minutes + next; keepErrand(); }
+std::vector<int> g_wage; int g_bank = 0; bool g_cash = false, g_noCash = false; bool g_full = false; uint64_t g_bankAt = 0;   // what this job brings, and a payment into the bank account that was asked for
+void endErrand(double next) { g_wage.clear(); g_bank = 0; g_cash = g_noCash = false; g_full = false; dropWanted(); lead(false); unmark(); g_errand = {}; g_errandNext = g_book.minutes + next; keepErrand(); }
 // On the phone, where it can be read again; on the screen only if this game has no phone for it.
 void write(errand::Letter which, const std::string& short_, int replies, bool again = false, int dollars = 0) {
     const std::string text = errand::letter(which, g_errand.thing, hi_german(), dollars); const bool phone = hi_letter(text.c_str(), replies, again);
@@ -66,7 +66,7 @@ void showWay(bool phone) {                        // the way that the player ask
     lead(false); lead(true); logf("job: the way to %.2f %.2f %.2f, %.0f m", at.x, at.y, at.z, far_);
     const errand::Way w = errand::way(carried, far_, hi_german()); say(w.screen.c_str()); if (phone) hi_told(w.text.c_str(), w.near_.c_str(), &at);
 }
-void lockWanted();
+void lockWanted(); bool wantsMan();               // port/person.h: whether Marlow comes to the door himself
 void remindErrand() {                             // a save was loaded, or the game started, with a job still open
     if (g_errand.is == errand::Stage::None || !GetPrivateProfileIntW(L"", L"jobs", 0, L"")) return;
     g_remindAt = now() + 6000; lead(false); if (g_errand.is == errand::Stage::Carried) lead(true);   // the way to the door is shown by itself
@@ -76,7 +76,7 @@ void remind() {
     g_remindAt = 0; if (g_errand.is == errand::Stage::None) return;
     lockWanted();
     const bool carried = g_errand.is == errand::Stage::Carried, phone = hi_letter(nullptr, 0, true);
-    if (!g_written) write(carried ? errand::Letter::Taken : errand::Letter::New, "", carried ? 1 : 2, true);
+    if (!g_written) write(!carried ? errand::Letter::New : wantsMan() ? errand::Letter::Meet : errand::Letter::Taken, "", carried ? 1 : 2, true);
     g_written = true; say(phone ? both("Open job: see your phone, Marlow.", "Offener Auftrag: siehe Handy, Marlow.") : both("Open job: see your map.", "Offener Auftrag: siehe Karte."));
 }
 void loseErrand() {                               // the player died with it
@@ -150,7 +150,7 @@ void wanted() {                                   // on the way to the home, and
     }
     if (!v.pressed || v.buttonFor != kWanted) return;
     dropWanted(); unmark(); g_errand.is = errand::Stage::Carried; lead(true); g_hot = false; keepErrand(); v.trespass = true; logf("job: taken");
-    g_written = true; write(errand::Letter::Taken, about(both("You have ", "Du hast "), (both(". Bring it to the door marked on your map, there is your money.", std::string(". Bring ").append(errand::kThings[g_errand.thing].him).append(" zu der Tür, die auf der Karte markiert ist, dort gibt es dein Geld.").c_str()))), 1);
+    g_written = true; write(wantsMan() ? errand::Letter::Meet : errand::Letter::Taken, about(both("You have ", "Du hast "), (both(". Bring it to the door marked on your map, there is your money.", std::string(". Bring ").append(errand::kThings[g_errand.thing].him).append(" zu der Tür, die auf der Karte markiert ist, dort gibt es dein Geld.").c_str()))), 1);
 }
 void layPay(const Known& to) {
     const Vector3 door = doorOf(to), p = where(me()); rules::Dice d{GetTickCount64()};
@@ -166,33 +166,46 @@ void layPay(const Known& to) {
 void fullWallet() {                               // he keeps the thing, and nothing is lost
     g_full = true; say(both("Your wallet is full. Pay some of it in at an ATM and come back with the goods, then you get your money.", "Dein Geldbeutel ist voll. Zahl am Automaten etwas ein und komm damit wieder, dann bekommst du dein Geld."));
 }
+#include "person.h"
 void carried() {
     const Known* to = homeNamed(g_errand.to); if (!to) return endErrand(errand::kAgain);
     if (g_bank) {                                 // wherever the player is by now: it is paid once, and then the job is done
         const int came = hi_banked(g_bank), sum = rules::worthOf(g_wage);
+        if (came == 1 && g_cash) {
+            logf("job: done, $%d into the wallet", sum); char text[160]; std::snprintf(text, sizeof text, both("Marlow paid you $%d.", "Marlow hat dir %d $ gegeben."), sum); say(text);
+            manPaid(); return endErrand(errand::kNext);
+        }
         if (came == 1) {
             logf("job: done, $%d into the bank account, the wallet is full", sum); char text[160]; std::snprintf(text, sizeof text, both("Wallet full: $%d went to your bank account.", "Geldbeutel voll: %d $ sind auf deinem Konto."), sum); say(text);
-            write(errand::Letter::Banked, "", 0, false, sum); return endErrand(errand::kNext);
+            write(errand::Letter::Banked, "", 0, false, sum); manPaid(); return endErrand(errand::kNext);
         }
         if (!came && now() - g_bankAt < 12000) return;
+        if (g_cash) { logf(came ? "job: the wallet takes nothing" : "job: no answer about the wallet"); g_bank = 0; g_cash = false; g_noCash = true; return; }   // then it lies on the ground, as without him
         logf(came ? "job: the bank account takes nothing" : "job: no answer about the bank account"); g_bank = 0; fullWallet();
     }
     const Ped m = me(); const Vector3 p = where(m), door = doorOf(*to);
-    if (std::hypot(door.x - p.x, door.y - p.y) > 2.4f || std::fabs(p.z - 1.f - door.z) > 1.4f || g_vi.PlayerInterior() == to->vi || PED::IS_PED_IN_ANY_VEHICLE(m, TRUE, FALSE, FALSE)) { g_hot = g_full = false; return; }
+    const bool man = here(); const Vector3 by = man ? where(g_man.ped) : door;      // to him, if he is there
+    if (std::hypot(by.x - p.x, by.y - p.y) > (man ? 2.8f : 2.4f) || std::fabs(p.z - (man ? 0.f : 1.f) - by.z) > 1.4f || g_vi.PlayerInterior() == to->vi || PED::IS_PED_IN_ANY_VEHICLE(m, TRUE, FALSE, FALSE)) { g_hot = g_full = false; return; }
     if (PLAYER::GET_PLAYER_WANTED_LEVEL(m) > 0) { if (!g_hot) g_hot = true, say(both("Nobody opens while the police are after you. Lose them first.", "Niemand macht auf, solange die Polizei hinter dir her ist. Häng sie erst ab.")); return; }
+    if (man && !manReady()) return;
     if (g_full) return;                           // he was told; it goes on when he comes back
     if (g_wage.empty()) { rules::Dice d{GetTickCount64()}; const Known* from = homeNamed(g_errand.home); g_wage = errand::pay(from ? from->home->kind : Kind::Plain, d); }
     const int64_t room = hi_room(), sum = rules::worthOf(g_wage);
     if (room >= 0 && room < sum * 5 / 4) {        // the game says itself what is in a bundle, so there has to be some more room
         logf("job: $%lld to pay, the wallet has room for $%lld", (long long)sum, (long long)room);
         const int number = int(GetTickCount64() & 0x3FFFFFFF) | 1;
-        if (hi_bank(number, int(sum))) g_bank = number, g_bankAt = now(); else fullWallet();
+        if (hi_bank(number, int(sum))) { g_bank = number; g_bankAt = now(); if (man) speak(marlow::When::Banks); } else fullWallet();
         return;
+    }
+    if (man && !g_noCash) {
+        const int number = int(GetTickCount64() & 0x3FFFFFFF) | 1;
+        if (hi_cash(number, int(sum))) { g_bank = number; g_bankAt = now(); g_cash = true; speak(marlow::When::Pays); return; }
     }
     for (Pay& o : g_pay) if (exists(o.prop)) remove(o.prop);
     g_pay.clear(); layPay(*to);
     if (g_pay.empty()) return;                    // the game made none: it is tried again at the next look
-    write(errand::Letter::Done, about(both("You hand over ", "Du übergibst "), both(". Your money lies by the door.", ". Dein Geld liegt an der Tür.")), 0); endErrand(errand::kNext);
+    if (man) speak(marlow::When::Pays);
+    write(errand::Letter::Done, about(both("You hand over ", "Du übergibst "), both(". Your money lies by the door.", ". Dein Geld liegt an der Tür.")), 0); manPaid(); endErrand(errand::kNext);
     if (!hi_letter(nullptr, 0, true)) return;     // on the phone it is easily missed that the money is on the ground
     char text[160]; int lies = 0; for (const Pay& o : g_pay) lies += rules::kItem[o.item].worth;
     std::snprintf(text, sizeof text, both("Your money lies on the ground in front of you: %zu bundles, $%d.", "Dein Geld liegt vor dir auf dem Boden: %zu Bündel, %d $."), g_pay.size(), lies); say(text);
@@ -205,6 +218,7 @@ void keepGoal() {                                 // every look of the mod, job 
     if (k) { const Vector3 at = doorOf(*k); near_ = std::hypot(at.x - p.x, at.y - p.y) < (near_ ? 45.f : 30.f); thing = g_errand.thing; } else near_ = false;
     errand::Goal is = errand::next(g_errand.is, g_led, k && g_vi.PlayerInterior() == k->vi, near_, PLAYER::GET_PLAYER_WANTED_LEVEL(me()) > 0, PED::IS_PED_IN_ANY_VEHICLE(me(), TRUE, FALSE, FALSE), money);
     if (g_full || g_bank || !GetPrivateProfileIntW(L"", L"jobs", 0, L"")) is = errand::Goal::None;       // he is told something else now
+    if (is == errand::Goal::Hand && here()) is = errand::Goal::Give;
     if (is != coming) coming = is, since = GetTickCount64();
     if (is == shown || GetTickCount64() - since < 700) return;
     shown = is; const std::string text = errand::goal(is, thing, hi_german()); if (!text.empty()) logf("goal: %s", text.c_str());
@@ -244,7 +258,7 @@ void errands() {                                  // every look of the mod
         if (payMark && (!lies || !hi_marked(payMark))) hi_unmark(payMark), payMark = 0;
         if (lies && !payMark) payMark = hi_mark(&g_paySpot, both("Your money", "Dein Geld"), g_leads);
     }
-    keepBeam();
+    keepBeam(); keepMan();
     const bool asked = hi_asked(); const int way = hi_way();
     static bool first = true; if (first) first = false, remindErrand();
     if (!GetPrivateProfileIntW(L"", L"jobs", 0, L"")) { if (g_errand.is != errand::Stage::None) endErrand(errand::kFirst); return; }

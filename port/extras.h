@@ -83,7 +83,7 @@ void loseErrand() {                               // the player died with it
     if (g_errand.is != errand::Stage::Carried) return;
     logf("job: lost"); write(errand::Letter::Lost, both("You lost what you were carrying. The job is off.", "Du hast verloren, was du dabeihattest. Der Auftrag ist geplatzt."), 0); endErrand(errand::kAgain);
 }
-struct Test { bool on = false; std::string home, to; uint64_t shownAt = 0; } g_test;   // a run that tries the mod out: test.txt names the two homes, and the job comes at once
+struct Test { bool on = false; std::string home, to; bool taken = false; uint64_t shownAt = 0; } g_test;   // a run that tries the mod out: test.txt names the two homes, and the job comes at once
 // A job is a break-in: its home is locked, also one that is open otherwise. These VI Interiors never locks, as the game does not let anybody break their doors.
 bool canBreak(const Known& k) {
     static const char* never[] = {"int_home_ky_32_build_04", "int_home_ss_27_house_03a", "int_home_ss_27_house_03b", "int_home_tw3_06_trailer_056", "int_home_tw3_08_trailer_42", "int_home_tw4_31_04b", "int_home_tw7_08_fishhouse", "int_home_tw7_24_02"};
@@ -115,6 +115,7 @@ void findErrand() {
     lead(false); unmark(); dropWanted();
     g_errand.is = errand::Stage::Wanted; g_errand.thing = d.between(0, errand::kCount - 1); g_errand.home = home->home->name; g_errand.to = doors[size_t(d.between(0, int(doors.size()) - 1))]->home->name; g_errand.since = g_book.minutes;
     keepErrand(); logf("job: %s from %s to %s", errand::kThings[g_errand.thing].model, g_errand.home.c_str(), g_errand.to.c_str());
+    if (g_test.taken) { g_test.taken = false; g_errand.is = errand::Stage::Carried; keepErrand(); lead(true); return logf("test: it is taken already"); }
     lockWanted(); g_written = true; write(errand::Letter::New, about(both("A job: somebody wants ", "Ein Auftrag: Jemand will "), both(" out of a home near you. It is marked on your map.", " aus einem Haus in deiner Nähe. Es ist auf der Karte markiert.")), 2);
 }
 void putWanted(Visit& v) {                        // somewhere in the home, besides what lies there anyway
@@ -242,8 +243,8 @@ void errands() {                                  // every look of the mod
         g_errandRead = true; char text[256] = ""; if (FILE* f = _wfopen(errandFile().c_str(), L"r")) { if (!fgets(text, sizeof text, f)) text[0] = 0; fclose(f); }
         g_errand = errand::Errand::read(text); if (g_errand.is != errand::Stage::None && (!homeNamed(g_errand.home) || !homeNamed(g_errand.to))) g_errand = {};
         g_errandNext = g_book.minutes + errand::kFirst;
-        char home[64] = "", to[64] = "";
-        if (sscanf(hi_test(), "%63s %63s", home, to) == 2) g_test = {true, home, to}, g_errand = {}, g_errandNext = g_book.minutes + .1, logf("test: a job from %s to %s", home, to);
+        char home[64] = "", to[64] = "", how[16] = "";   // a third word, "taken": it is to be handed over at once
+        if (sscanf(hi_test(), "%63s %63s %15s", home, to, how) >= 2) g_test = {true, home, to, !strcmp(how, "taken")}, g_errand = {}, g_errandNext = g_book.minutes + .1, logf("test: a job from %s to %s", home, to);
     }
     if (!g_pay.empty() && (now() - g_payAt > 600000 || apart(where(me()), g_paySpot) > 120.f)) { for (Pay& o : g_pay) if (exists(o.prop)) remove(o.prop); g_pay.clear(); }   // not left behind for ever
     for (Pay& o : g_pay) if (!o.had && !exists(o.prop) && apart(where(me()), g_paySpot) < 6.f) {

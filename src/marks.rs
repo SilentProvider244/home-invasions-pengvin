@@ -10,12 +10,13 @@ const REMOVE_BLIP: u64 = 0xB855_5AB5_0D3C_3625;
 const BLIP_ADD_MODIFIER: u64 = 0x40E9_21D0_99D2_C9B5;
 const BLIP_SET_TEXT: u64 = 0x6D50_6409_F43F_5177;
 const SET_BLIP_SPRITE: u64 = 0xF812_ADA3_8B08_B2CD;
-const OVERRIDE_COLOUR: u64 = 0xB812_2E32_2D15_FD34;
 const SET_BLIP_SCALE: u64 = 0x84D0_5DA8_2C78_BBE9;
-/// The pink of the game's own missions, by its name: for the mark and for the line to it.
+/// The pink of the game's own missions, by its name, for the line. The mark has it from its style.
 pub const COLOUR: u32 = 0x0490_DEB3;
-/// The yellow of the game's own colours, by its name.
-const YELLOW: u32 = hash(b"color_yellow");
+/// One of the game's own rules for marks: what is drawn on it is golden. The native that gives a mark another colour does nothing here.
+const GOLDEN: u32 = 0x1AD0_5544;
+/// The style of the game's own homes, and of VI Interiors' doors: with [`SHORT_RANGE`] it is never at the edge of the radar, as one of a mission is when it is near.
+const HOME: u32 = hash(b"blip_style_safehouse");
 /// A house, as the game has it for homes of its own.
 const HOUSE: u32 = hash(b"blip_house");
 /// A little larger than the others, so that it covers the door that VI Interiors has at the same place.
@@ -92,14 +93,16 @@ pub unsafe fn add(mut at: [f32; 3], name: &CStr, look: Look) -> u32 {
     let value = TextValue { unused: [0; 3], text: &raw const text };
     // SAFETY: the caller's; a style and a 16-byte place, a mark's number and a rule, and a text, of which the game makes its own copy.
     unsafe {
-        let mark = call(BLIP_ADD_FOR_COORDS, &[u64::from(if led { DESTINATION } else { STYLE }), x | y << 32, z]).map_or(0, |made| made[0] as u32);
+        let mark = call(BLIP_ADD_FOR_COORDS, &[u64::from(match look { Look::Led => DESTINATION, Look::Villa => HOME, Look::Job => STYLE }), x | y << 32, z]).map_or(0, |made| made[0] as u32);
         if mark != 0 {
             call(BLIP_SET_TEXT, &[u64::from(mark), &raw const value as u64]);
             if led {
                 return mark;
             }
             call(SET_BLIP_SPRITE, &[u64::from(mark), u64::from(if look == Look::Villa { HOUSE } else { PICTURE }), 0]);
-            call(OVERRIDE_COLOUR, &[u64::from(mark), 1, u64::from(if look == Look::Villa { YELLOW } else { COLOUR })]);
+            if look == Look::Villa {
+                call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(GOLDEN)]);
+            }
             call(SET_BLIP_SCALE, &[u64::from(mark), u64::from(SCALE.to_bits())]);
             call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(SHORT_RANGE)]);
         }
@@ -132,7 +135,7 @@ mod tests {
 
     #[test]
     fn names_are_hashed_as_the_game_does() {
-        assert_eq!((YELLOW, HOUSE), (0x9608_5F9C, 0x9386_A142));
+        assert_eq!((HOME, HOUSE), (0xFA79_D23F, 0x9386_A142));
         // Read from a mission of the game while it led to a place.
         assert_eq!((STYLE, DESTINATION), (0x1857_A152, 0x7137_B254));
         assert_eq!((hash(b"blip_modifier_short_range"), hash(b"blip_style_safehouse")), (0x5252_1B55, 0xFA79_D23F));

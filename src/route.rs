@@ -1,7 +1,8 @@
 //! The line to the job on the radar and on the large map, in the colour of its mark. It is a route of the game's own, as its missions have.
 //!
 //! The player's waypoint is left alone. Its route is not drawn for a player on foot either: the game leaves out every route there that has
-//! [`NOT_ON_FOOT`], and the waypoint's has it. Without that mark the line is there on foot and in a car.
+//! [`NOT_ON_FOOT`], and the waypoint's has it, as have those of its missions. Without that mark the line is there on foot and in a car.
+//! In a car the game leads to the mark by itself, see marks.rs; then this line is not needed.
 
 use std::ffi::c_void;
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -15,7 +16,9 @@ const STOP: u64 = 0xFD65_655F_BAC6_75BE;
 const HAS: u64 = 0xA622_71C0_366E_CBA9;
 const IS_PENDING: u64 = 0x985F_76BA_EAD4_B959;
 /// The game has room for four routes, 0 to 3; any other number stops it. 0 is the waypoint's, and other mods have 2.
-const SLOTS: [i32; 2] = [3, 1];
+const SLOTS: [i32; 1] = [3];
+/// Where the game puts its route to a mark.
+const TO_A_MARK: i32 = 1;
 /// What of the route's marks is wanted. The game's own scripts give 1, 4, 9 or 11.
 const MARKS: u32 = 1;
 #[cfg(test)]
@@ -76,6 +79,15 @@ pub unsafe fn there() -> bool {
     slot != NONE && unsafe { used(slot) }
 }
 
+/// Whether the game itself has a route to a mark. It draws that one in a car only.
+///
+/// # Safety
+/// On the script thread.
+pub unsafe fn games() -> bool {
+    // SAFETY: the caller's.
+    unsafe { used(TO_A_MARK) }
+}
+
 /// # Safety
 /// On the script thread.
 pub unsafe fn stop() {
@@ -133,6 +145,6 @@ mod tests {
     #[test]
     fn the_line_is_drawn_on_foot_and_never_in_a_slot_of_others() {
         assert_eq!(MARKS & NOT_ON_FOOT, 0);
-        assert!(SLOTS.iter().all(|slot| (0..4).contains(slot) && *slot != 0 && *slot != 2));
+        assert!(SLOTS.iter().all(|slot| (0..4).contains(slot) && ![0, TO_A_MARK, 2].contains(slot)));
     }
 }

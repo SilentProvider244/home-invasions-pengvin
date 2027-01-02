@@ -23,30 +23,31 @@ void unmark() { if (g_mark) hi_unmark(g_mark); g_mark = 0; }
 void dropWanted() { if (g_v && g_v->buttonFor == kWanted) takeButton(*g_v); if (exists(g_wantedProp)) remove(g_wantedProp); g_wantedProp = Object{}; g_wantedIn = nullptr; g_wantedTries = 0; }
 // The way: a line on the map in the colour of the mark, and the mark at the edge of the radar too. The player's own waypoint is never touched.
 bool g_led = false; uint64_t g_lineAt = 0;
+bool g_leads = true;                              // not while a mission of the game leads somewhere itself, and not if it is switched off
 void lead(bool on) { if (!on) hi_line(nullptr); if (g_led != on) unmark(); g_led = on; g_lineAt = 0; }
 void keepLine() {                                 // every look of the mod, with a job open
     if (!g_led) return;
-    if (!GetPrivateProfileIntW(L"", L"job_line", 1, L"")) { if (hi_lined()) hi_line(nullptr); return; }
+    if (!g_leads) { if (hi_lined()) hi_line(nullptr); return; }
     const Known* k = homeNamed(g_errand.is == errand::Stage::Carried ? g_errand.to : g_errand.home); if (!k) return lead(false);
     const Vector3 at = doorOf(*k), p = where(me()); const float far_ = std::hypot(at.x - p.x, at.y - p.y);
     static bool there = false;                    // it ends at the door, and comes back when the player goes away again. The mark stays all the time
     if (far_ < 4.f || g_vi.PlayerInterior() == k->vi) { if (!there) logf("job: at the door, the line ends"); there = true; if (hi_lined()) hi_line(nullptr); return; }
     if (there && far_ < 15.f) return;
     there = false;
+    if (PED::IS_PED_IN_ANY_VEHICLE(me(), TRUE, FALSE, FALSE) && hi_games_line()) { if (hi_lined()) hi_line(nullptr), logf("job: in a car the game leads to the mark itself"); g_lineAt = 0; return; }   // one line, not two
     if (now() < g_lineAt || hi_lined()) return;
     g_lineAt = now() + 3000; static Vector3 last; static bool full = false; const bool drawn = hi_line(&at);   // also if the game dropped it, as it does when a save is loaded
     if (drawn && (last.x != at.x || last.y != at.y)) logf("job: the line is on the map"), last = at;
     if (!drawn && !full) logf("job: no room for a line now");
     full = !drawn;
 }
-// Which door it is: a column of light from 60 m on, until the thing is taken, and at the other door until the money is picked up.
+// Which home it is, if the player did not ask for the way: a column of light from 60 m on. Where he is led to, the game has its arrow.
 void keepBeam() {
     static bool on = false; static Vector3 is; static uint64_t at_ = 0;
-    const Known* k = g_errand.is == errand::Stage::None ? nullptr : homeNamed(g_errand.is == errand::Stage::Carried ? g_errand.to : g_errand.home);
+    const Known* k = g_errand.is == errand::Stage::None || g_led ? nullptr : homeNamed(g_errand.home);
     bool want = false; Vector3 at{}; const Vector3 p = where(me());
     if (k) at = doorOf(*k), want = g_vi.PlayerInterior() != k->vi;
-    else for (const Pay& o : g_pay) if (!o.had) at = g_paySpot, want = true;
-    want = want && GetPrivateProfileIntW(L"", L"job_line", 1, L"") && std::hypot(at.x - p.x, at.y - p.y) < (on ? 70.f : 60.f);
+    want = want && g_leads && std::hypot(at.x - p.x, at.y - p.y) < (on ? 70.f : 60.f);
     if (on && (!want || is.x != at.x || is.y != at.y)) hi_beam(nullptr), on = false;
     if (!want || on || GetTickCount64() < at_) return;
     at_ = GetTickCount64() + 2000; on = hi_beam(&at); is = at; static bool told = false; if (!told) told = true, logf(on ? "job: a light is at the door" : "job: the game made no light");
@@ -236,10 +237,12 @@ void errands() {                                  // every look of the mod
         logf("job: money picked up, %s, %d of %zu", rules::kItem[o.item].name, had, g_pay.size());
     }
     static uint32_t payMark = 0; static uint64_t payLook = 0;
+    const bool leads = !hi_mission() && GetPrivateProfileIntW(L"", L"job_line", 1, L"");
+    if (leads != g_leads) { g_leads = leads; logf("job: %s", leads ? "the way is shown again" : "the way is not shown now"); hi_line(nullptr); unmark(); if (payMark) hi_unmark(payMark), payMark = 0; }
     if (GetTickCount64() >= payLook || (payMark && g_pay.empty())) {            // the mark stays at the door until the money is picked up
         payLook = GetTickCount64() + 1000; bool lies = false; for (const Pay& o : g_pay) lies = lies || !o.had;
         if (payMark && (!lies || !hi_marked(payMark))) hi_unmark(payMark), payMark = 0;
-        if (lies && !payMark) payMark = hi_mark(&g_paySpot, both("Your money", "Dein Geld"), 1);
+        if (lies && !payMark) payMark = hi_mark(&g_paySpot, both("Your money", "Dein Geld"), g_leads);
     }
     keepBeam();
     const bool asked = hi_asked(); const int way = hi_way();
@@ -255,7 +258,7 @@ void errands() {                                  // every look of the mod
     static uint64_t lookAt = 0;                   // a save that loads takes the mark away
     if (GetTickCount64() >= lookAt) {
         lookAt = GetTickCount64() + 2000; const bool is = g_errand.is == errand::Stage::Carried;
-        if (!g_mark || !hi_marked(g_mark)) if (const Known* k = homeNamed(is ? g_errand.to : g_errand.home)) { Vector3 at = doorOf(*k); if (!is) at.x = k->at[0], at.y = k->at[1]; g_mark = hi_mark(&at, is ? both("Job: hand it over", "Auftrag: abgeben") : both("Break-in job", "Einbruch-Auftrag"), g_led); }   // the home: over the door that VI Interiors has on the map
+        if (!g_mark || !hi_marked(g_mark)) if (const Known* k = homeNamed(is ? g_errand.to : g_errand.home)) { Vector3 at = doorOf(*k); if (!is) at.x = k->at[0], at.y = k->at[1]; g_mark = hi_mark(&at, is ? both("Job: hand it over", "Auftrag: abgeben") : both("Break-in job", "Einbruch-Auftrag"), g_led && g_leads); }   // the home: over the door that VI Interiors has on the map
     }
     if (g_errand.is == errand::Stage::Wanted) wanted(); else carried();
 }

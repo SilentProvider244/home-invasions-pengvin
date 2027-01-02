@@ -21,6 +21,7 @@ static float px, py, pz; static int inside = -1, wanted = 0; static bool dead = 
 struct Ent { float x, y, z; uint64_t model; }; static std::map<uint64_t, Ent> ents; static uint64_t last = 100;
 static std::string log_, button, folder; static std::vector<std::string> lines, said;
 struct Mark { Vector3 at; std::string name; bool isFar; }; static std::map<uint32_t, Mark> marks; static uint32_t lastMark = 0;
+static bool gamesLine = false, mission = false, drives = false;
 static int lights = 0, settled = 0; static float from[4], to[4]; static std::set<std::string> unknown;
 static long long& ms = std::chrono::world_clock::ms;
 struct Written { std::string text; int replies; bool again; }; static std::vector<Written> letters; static bool phone = false, wants_way = false; static Vector3 line; static bool lined = false; static int drawn = 0; static std::string told_way;
@@ -58,6 +59,7 @@ bool hi_native(uint64_t id, const uint64_t* c, uint32_t, uint64_t* r) {
     case HASH_GET_CLOCK_HOURS: r[0] = 12; return true;
     case HASH_GET_CLOCK_YEAR: r[0] = 2027; return true;
     case HASH_GET_CLOCK_DAY_OF_MONTH: r[0] = 1; return true;
+    case HASH_IS_PED_IN_ANY_VEHICLE: r[0] = drives; return true;
     case HASH_DRAW_LIGHT_WITH_RANGE: ++lights; CHECK(std::hypot(f(0, 0) - px, f(0, 1) - py) < 7.1f && c[2] <= 255 && c[3] <= 255 && c[4] <= 255 && f(5, 0) > .1f && f(5, 0) < 2 && f(6, 0) > 0 && f(6, 0) < 150); return true;
     default: { char t[24]; snprintf(t, sizeof t, "%016llX", static_cast<unsigned long long>(id)); unknown.insert(t); } return true;
     }
@@ -75,7 +77,7 @@ void* hi_interiors(const char* n) {
 const char* hi_folder(int which) { return !which ? folder.c_str() : getenv("FILES") ? getenv("FILES") : "/nowhere"; }
 bool hi_german() { return german; }
 void hi_log(const char* l) { lines.push_back(l); if (strstr(l, "glint: light on")) glinted = true; if (getenv("SHOW")) std::printf("  %s\n", l); }
-bool hi_line(const Vector3* at) { if (!at) return lined = false; line = *at; ++drawn; return lined = true; } bool hi_lined() { return lined; }
+bool hi_line(const Vector3* at) { if (!at) return lined = false; line = *at; ++drawn; return lined = true; } bool hi_lined() { return lined; } bool hi_games_line() { return gamesLine; } bool hi_mission() { return mission; }
 static int64_t room_ = -1; static int bankSays = 0, asked_ = 0, askedFor = 0;
 int64_t hi_room() { return room_; } bool hi_bank(int n, int a) { if (!phone) return false; asked_ = n; askedFor = a; return true; } int hi_banked(int n) { return n == asked_ ? bankSays : 0; }
 static bool atEdge = false;
@@ -84,7 +86,7 @@ static std::map<uint32_t, Vector3> pays; static bool beam = false; static Vector
 static std::vector<std::string> goals; bool hi_goal(const char* t) { if (!goals.empty()) CHECK(goals.back() != t); goals.push_back(t); return true; }
 static bool goalWas(const char* de, const char* en) { return !goals.empty() && goals.back().find(german ? de : en) == 0; }
 bool hi_beam(const Vector3* at) { if (!at) return beam = false; CHECK(!beam); beamAt = *at; return beam = true; }
-uint32_t hi_mark(const Vector3* at, const char* n, int led) { if (led == 2) { CHECK(std::string(n) == (german ? "Villa: reiche Beute" : "Villa: rich house")); villas[++lastMark] = n; return lastMark; } if (!strcmp(n, german ? "Dein Geld" : "Your money")) { CHECK(led == 1); pays[++lastMark] = *at; return lastMark; } const std::string s = n; atEdge = led; marks[++lastMark] = {*at, n, s == "Job: hand it over" || s == "Auftrag: abgeben"}; if (!marks[lastMark].isFar) CHECK(s == (german ? "Einbruch-Auftrag" : "Break-in job")); return lastMark; }
+uint32_t hi_mark(const Vector3* at, const char* n, int led) { if (led == 2) { CHECK(std::string(n) == (german ? "Villa: reiche Beute" : "Villa: rich house")); villas[++lastMark] = n; return lastMark; } if (!strcmp(n, german ? "Dein Geld" : "Your money")) { CHECK(led == !mission); pays[++lastMark] = *at; return lastMark; } const std::string s = n; atEdge = led; marks[++lastMark] = {*at, n, s == "Job: hand it over" || s == "Auftrag: abgeben"}; if (!marks[lastMark].isFar) CHECK(s == (german ? "Einbruch-Auftrag" : "Break-in job")); return lastMark; }
 int hi_way() { const bool w = wants_way; wants_way = false; return w ? 2 : 0; }
 void hi_told(const char* t, const char* n, const Vector3* at) { CHECK(strlen(t) <= 240 && (!n) == (!at)); told_way = t; }
 bool hi_letter(const char* t, int replies, bool again) { if (t) { CHECK(strlen(t) <= 240); if (phone) letters.push_back({t, replies, again}); } return phone; }
@@ -106,7 +108,12 @@ static bool resume() {
         CHECK(marks.size() == 1 && !marks.begin()->second.isFar && said.size() == 1 && heard(open) && letters.size() == size_t(phone));
         if (phone) CHECK(letters[0].again && letters[0].replies == 2 && letters[0].text.find("video camera") != std::string::npos);
         wants_way = true; next(); return false;
-    case 2: { if (t < 2500) return false; const Vector3 a = marks.begin()->second.at; CHECK(drawn == 1 && lined && atEdge && said.size() == 1 && heard("Way marked, about ") && told_way.find("It's marked. The home is about ") == 0 && std::hypot(line.x - a.x, line.y - a.y) < 30); lined = false; ms += 5000; px += 300; next(); return false; }
+    case 2: { if (t < 2500) return false; const Vector3 a = marks.begin()->second.at; CHECK(drawn == 1 && lined && atEdge && said.size() == 1 && heard("Way marked, about ") && told_way.find("It's marked. The home is about ") == 0 && std::hypot(line.x - a.x, line.y - a.y) < 30); drives = gamesLine = true; next(20); return false; }
+    case 20: if (t < 4500) return false; CHECK(!lined && atEdge && marks.size() == 1 && logged("in a car the game leads")); drives = false; next(21); return false;   // in a car the game's own line, on foot this one
+    case 21: if (t < 4500) return false; CHECK(lined && atEdge); mission = true; next(22); return false;
+    case 22: if (t < 4500) return false; CHECK(!lined && !atEdge && !beam && marks.size() == 1 && logged("is not shown now")); drives = true; next(23); return false;   // a mission of the game leads somewhere itself
+    case 23: if (t < 4500) return false; CHECK(!lined && !atEdge); mission = drives = gamesLine = false; next(24); return false;
+    case 24: if (t < 6500) return false; CHECK(lined && atEdge && marks.size() == 1 && logged("is shown again")); lined = false; ms += 5000; px += 300; next(3); return false;
     case 3: if (t < 9000) return false; CHECK(logged("a save was loaded") && said.size() == 1 && heard(open) && letters.empty() && marks.size() == 1 && !lined && !atEdge); asks = true; next(); return false;
     case 4: if (t < 2500) return false; CHECK(marks.size() == 1 && (phone ? said.empty() && wrote("Somebody wants ", 2) && !letters[0].again : heard("A job: somebody wants"))); asked = 1; return asked;
     }
@@ -164,10 +171,10 @@ static bool play() {                                // true: all is done
         { const Vector3 a = marks.begin()->second.at; inside = -1; wanted = 2; stand(a.x - 1.5f, a.y, a.z); } next(); return false;
     case 5:                                         // not with the police behind
         if (t < 3000) return false;
-        CHECK(!lined && logged("at the door, the line ends") && atEdge && marks.size() == 1 && beam && beamAt.x == marks.begin()->second.at.x && !logged("job: done") && said.size() >= 1 && heard("police")); { int n = 0; for (const std::string& s : said) n += s.find("police") != std::string::npos; CHECK(n == 1); } wanted = 0; next(); return false;
+        CHECK(!lined && logged("at the door, the line ends") && atEdge && marks.size() == 1 && !beam && !logged("job: done") && said.size() >= 1 && heard("police")); { int n = 0; for (const std::string& s : said) n += s.find("police") != std::string::npos; CHECK(n == 1); } wanted = 0; next(); return false;
     case 6:
         if (t < 1500) return false;
-        CHECK(goalWas("Heb dein Geld auf.", "Pick up your money.")); CHECK(logged("job: done") && marks.empty() && pays.size() == 1 && beam && (phone ? wrote("Got it. Your money", 0) && heard("Your money lies on the ground in front of you: ") : heard("Your money lies by the door")) && lights > 20 && ents.size() >= 3);
+        CHECK(goalWas("Heb dein Geld auf.", "Pick up your money.")); CHECK(logged("job: done") && marks.empty() && pays.size() == 1 && !beam && (phone ? wrote("Got it. Your money", 0) && heard("Your money lies on the ground in front of you: ") : heard("Your money lies by the door")) && lights > 20 && ents.size() >= 3);
         for (const auto& [id, e] : ents) CHECK(std::hypot(e.x - px, e.y - py) < 1.6f && std::fabs(e.z - (pz - 1) - .014f) < .002f);
         ents.erase(ents.begin()); next(13); return false;
     case 13:                                        // one bundle is picked up

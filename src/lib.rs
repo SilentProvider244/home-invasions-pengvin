@@ -134,8 +134,8 @@ fn settings(host: &Host) -> Vec<Setting> {
     all.extend(config.register_bool("villa_marks", "Villas on the map / Villen auf der Karte", about, true, None, 0).map(|id| Setting { name: "villa_marks", id, kind: Kind::Switch }));
     let about = "Somebody wants a certain thing out of a certain home and pays for it at another door. Not in the original. / Jemand will etwas Bestimmtes aus einem bestimmten Haus und bezahlt dafür an einer anderen Tür. Gibt es im Original nicht.";
     all.extend(config.register_bool("jobs", "Break-in jobs / Einbruch-Aufträge", about, false, None, 0).map(|id| Setting { name: "jobs", id, kind: Kind::Switch }));
-    let about = "The pink line on the map to a job, when you ask for the way, and the pink light at its door. / Die pinke Linie auf der Karte zum Auftrag, wenn du nach dem Weg fragst, und das pinke Licht an seiner Tür.";
-    all.extend(config.register_bool("job_line", "Line and light to the job / Linie und Licht zum Auftrag", about, true, None, 0).map(|id| Setting { name: "job_line", id, kind: Kind::Switch }));
+    let about = "The pink line to a job, when you ask for the way, and the arrow with the distance over its door, as in the game's missions. Off while one of those is on. / Die pinke Linie zum Auftrag, wenn du nach dem Weg fragst, und der Pfeil mit der Entfernung über der Tür, wie in den Missionen des Spiels. Solange eine davon läuft, bleibt beides aus.";
+    all.extend(config.register_bool("job_line", "Way to the job, as in missions / Weg zum Auftrag wie in Missionen", about, true, None, 0).map(|id| Setting { name: "job_line", id, kind: Kind::Switch }));
     unsafe extern "C" fn asked(_: usize, _: ConfigId) {
         ASKED.store(true, Ordering::Relaxed);
     }
@@ -423,6 +423,17 @@ unsafe extern "C" fn hi_beam(at: *const Vector3) -> bool {
 extern "C" fn hi_lined() -> bool {
     // SAFETY: the author's script calls it, on the script thread.
     unsafe { route::there() }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_games_line() -> bool {
+    // SAFETY: the author's script calls it, on the script thread.
+    unsafe { route::games() }
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn hi_mission() -> bool {
+    phone::mission()
 }
 
 #[unsafe(no_mangle)]

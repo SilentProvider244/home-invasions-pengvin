@@ -21,6 +21,11 @@ const HOUSE: u32 = hash(b"blip_house");
 /// A little larger than the others, so that it covers the door that VI Interiors has at the same place.
 const SCALE: f32 = 1.3;
 const STYLE: u32 = hash(b"blip_style_objective");
+/// What the game's own missions give the place to drive to: with it come the route in a car, the point on the radar, and the arrow over the place
+/// with the distance under it. It has a look of its own, so nothing of it is changed here.
+const DESTINATION: u32 = hash(b"blip_style_objective_parking_spot");
+/// The place is on the ground; the arrow is for what is above it.
+const ABOVE: f32 = 1.0;
 /// A picture that the game has: with the name of one that it does not have, a mark is there and cannot be seen. VI Interiors has the same for its doors.
 const PICTURE: u32 = hash(b"blip_door");
 /// Has the radar show a mark only when it is near, and not at its edge. The large map shows it anyway.
@@ -68,7 +73,7 @@ static TEXT: [unsafe extern "win64" fn(*const Text, u32) -> *const c_char; 8] = 
 #[derive(Clone, Copy, PartialEq)]
 pub enum Look {
     Job,
-    /// The player is led there: the radar has it at its edge too.
+    /// The player is led there, as the game's missions do it.
     Led,
     Villa,
 }
@@ -77,21 +82,26 @@ pub enum Look {
 ///
 /// # Safety
 /// On the script thread.
-pub unsafe fn add(at: [f32; 3], name: &CStr, look: Look) -> u32 {
+pub unsafe fn add(mut at: [f32; 3], name: &CStr, look: Look) -> u32 {
+    let led = look == Look::Led;
+    if led {
+        at[2] += ABOVE;
+    }
     let [x, y, z] = at.map(|value| u64::from(value.to_bits()));
     let text = Text { functions: &raw const TEXT, words: name.as_ptr() };
     let value = TextValue { unused: [0; 3], text: &raw const text };
     // SAFETY: the caller's; a style and a 16-byte place, a mark's number and a rule, and a text, of which the game makes its own copy.
     unsafe {
-        let mark = call(BLIP_ADD_FOR_COORDS, &[u64::from(STYLE), x | y << 32, z]).map_or(0, |made| made[0] as u32);
+        let mark = call(BLIP_ADD_FOR_COORDS, &[u64::from(if led { DESTINATION } else { STYLE }), x | y << 32, z]).map_or(0, |made| made[0] as u32);
         if mark != 0 {
             call(BLIP_SET_TEXT, &[u64::from(mark), &raw const value as u64]);
+            if led {
+                return mark;
+            }
             call(SET_BLIP_SPRITE, &[u64::from(mark), u64::from(if look == Look::Villa { HOUSE } else { PICTURE }), 0]);
             call(OVERRIDE_COLOUR, &[u64::from(mark), 1, u64::from(if look == Look::Villa { YELLOW } else { COLOUR })]);
             call(SET_BLIP_SCALE, &[u64::from(mark), u64::from(SCALE.to_bits())]);
-            if look != Look::Led {
-                call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(SHORT_RANGE)]);
-            }
+            call(BLIP_ADD_MODIFIER, &[u64::from(mark), u64::from(SHORT_RANGE)]);
         }
         mark
     }
@@ -123,6 +133,8 @@ mod tests {
     #[test]
     fn names_are_hashed_as_the_game_does() {
         assert_eq!((YELLOW, HOUSE), (0x9608_5F9C, 0x9386_A142));
+        // Read from a mission of the game while it led to a place.
+        assert_eq!((STYLE, DESTINATION), (0x1857_A152, 0x7137_B254));
         assert_eq!((hash(b"blip_modifier_short_range"), hash(b"blip_style_safehouse")), (0x5252_1B55, 0xFA79_D23F));
     }
 

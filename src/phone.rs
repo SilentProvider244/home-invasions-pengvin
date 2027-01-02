@@ -16,6 +16,7 @@ use crate::{ASKED, host, tasks};
 
 const SCRIPTS: &str = "scripts";
 const ANSWERS: &str = "home_invasions:answer";
+static MISSION: AtomicBool = AtomicBool::new(false);
 /// The phone keeps this many; older ones are left out.
 const MOST: usize = 12;
 /// Told again from time to time, as VISE may have loaded the script anew.
@@ -154,7 +155,12 @@ fn number(payload: &str) -> u32 {
     digits[..digits.bytes().take_while(u8::is_ascii_digit).count()].parse().unwrap_or(0)
 }
 
-/// What the script says: `{"id":"way"}`, `{"id":"other"}`, or `{"id":"here","n":3}` with the last letter that it has.
+/// Whether a mission of the game is on.
+pub fn mission() -> bool {
+    MISSION.load(Ordering::Relaxed)
+}
+
+/// What the script says: `{"id":"way"}`, `{"id":"other"}`, `{"id":"mission","n":1}` while one is on, or `{"id":"here","n":3}` with the last letter that it has.
 fn answered(payload: &str) {
     let says = |word: &str| payload.contains(&format!("\"{word}\""));
     if says("way") {
@@ -165,6 +171,8 @@ fn answered(payload: &str) {
         PAID.store(number(payload) as i32, Ordering::Relaxed);
     } else if says("refused") {
         REFUSED.store(number(payload) as i32, Ordering::Relaxed);
+    } else if says("mission") {
+        MISSION.store(number(payload) != 0, Ordering::Relaxed);
     } else if says("here") {
         KNOWN.fetch_max(number(payload), Ordering::Relaxed);
         if !HERE.swap(true, Ordering::Relaxed)

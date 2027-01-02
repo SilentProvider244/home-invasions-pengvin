@@ -42,7 +42,7 @@ P(nil) P({ n = 16 }) P({ n = 16, amount = 0 }) tick(0.1) assert(B.booked == 3)
 -- Zieltext: erscheint beim Wechsel, schweigt in Missionen, kommt danach wieder; ein fremder Text bleibt.
 local G = H["home_invasions:goal"] O = { log = {} } local function later() for _ = 1, 8 do tick(0.1) end end
 G({ text = "Finde die Kamera." }) later() assert(#O.log == 1 and O.log[1] == "+Finde die Kamera.") later() assert(#O.log == 1)
-O.mission = true later() assert(#O.log == 2 and O.log[2] == "-1") G({ text = "Heb dein Geld auf." }) later() assert(#O.log == 2) O.mission = false later() assert(O.log[3] == "+Heb dein Geld auf.")
+O.mission = true heard = {} later() later() assert(#heard == 1 and heard[1] == "home_invasions:answer:mission:1") assert(#O.log == 2 and O.log[2] == "-1") G({ text = "Heb dein Geld auf." }) later() assert(#O.log == 2) O.mission = false heard = {} later() assert(#heard == 1 and heard[1] == "home_invasions:answer:mission:0") assert(O.log[3] == "+Heb dein Geld auf.")
 G({ text = "" }) later() assert(O.log[4] == "-2" and #O.log == 4) G({ text = 5 }) G(nil) later() assert(#O.log == 4)
 O.fail = true G({ text = "x" }) later() assert(#O.log == 4) O.fail = false
 spec.on_call(C) assert(sent[n + 2].t == "nc") f(nil) f({ items = 3 }) say("Handy-Skript: ok")

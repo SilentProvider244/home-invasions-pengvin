@@ -181,7 +181,7 @@ local function pay(dt: number)
     end
 end
 -- { text }: the line of the game's missions. Silent in a mission of the game and in a scene; what still holds after it comes then.
-local goal = { want = "", shown = "", id = 0, misses = 0, look = 0.0, quiet = false }
+local goal = { want = "", shown = "", id = 0, misses = 0, look = 0.0, mission = false, quiet = false }
 pcall(vise.events.on, "home_invasions:goal", function(d: any)
     if type(d) == "table" and type(d.text) == "string" and #d.text < 200 then
         goal.want = d.text
@@ -195,7 +195,12 @@ local function tell_goal(dt: number)
     goal.look -= dt
     if goal.look <= 0 then
         goal.look = 0.5
-        goal.quiet = yes("VISE::_IS_MISSION_ACTIVE") or yes("ANIMSCENE::_IS_CUTSCENE_PLAYING") or yes("CAMERA::IS_SCREEN_FADED_OUT")
+        local mission = yes("VISE::_IS_MISSION_ACTIVE")
+        if mission ~= goal.mission then
+            goal.mission = mission
+            tell("mission", if mission then 1 else 0) -- its marks are left alone
+        end
+        goal.quiet = mission or yes("ANIMSCENE::_IS_CUTSCENE_PLAYING") or yes("CAMERA::IS_SCREEN_FADED_OUT")
     end
     local want = if goal.quiet then "" else goal.want
     if want == goal.shown or goal.misses >= 3 then
